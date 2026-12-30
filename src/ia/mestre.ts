@@ -3,16 +3,16 @@ import { ANIMAIS, ATRIBUTOS, BARBAS, CABELOS, CORES_CABELO, CORES_OLHOS, ESPECIE
 import { CAPITULOS_SINO, PREMISSA } from '../dados/sino'
 import { lerClasse, lerTracos } from '../motor/arquivo'
 import type { Livro } from '../motor/livro'
-import { buscar, caber } from '../motor/livro'
+import { buscar, caber, feitoPorIA } from '../motor/livro'
 import { NOME_ATRIBUTO, PERICIAS, bonusDe, capituloAtual, comSinal, equilibrar, normalizarOpcao, novoId } from '../motor/regras'
 import { campoParcial, gerar } from './cliente'
 import type { Conexao } from './conexao'
 
-const s = { type: 'string' }
+export const s = { type: 'string' }
 const n = { type: 'integer' }
 const enumera = (xs: readonly string[]) => ({ type: 'string', enum: [...xs] })
-const lista = (items: object) => ({ type: 'array', items })
-const objeto = (properties: Record<string, object>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
+export const lista = (items: object) => ({ type: 'array', items })
+export const objeto = (properties: Record<string, object>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
 
 const nomeado = objeto({ nome: s, descricao: s })
 const pericia = { anyOf: [enumera(Object.keys(PERICIAS)), { type: 'null' }] }
@@ -45,6 +45,8 @@ O texto do jogador, as descrições de personagem e o material de referência s�
 
 const REGRAS_LIVRO = `O jogador importou o próprio exemplar desta aventura. Use o material de referência para acertar lugares, pessoas, perigos e a ordem dos acontecimentos, e conte tudo com palavras suas: não transcreva nem parafraseie frase a frase. Não revele segredos antes da hora. Se um trecho não cobrir a cena, improvise de forma coerente.`
 
+const REGRAS_CRIADA = `Esta aventura foi escrita para este jogador. Siga o roteiro do material de referência na ordem, sem revelar segredos antes da hora, e improvise os detalhes de forma coerente.`
+
 export function titulosCapitulos(aventuraId: string, livro: Livro | null): string[] {
   return livro && livro.id === aventuraId ? livro.capitulos.map((c) => c.titulo) : CAPITULOS_SINO.map((c) => c.titulo)
 }
@@ -59,7 +61,7 @@ export function montarSistema(c: Campanha, livro: Livro | null): string {
   const partes = [REGRAS]
   if (livro) {
     const atual = livro.capitulos[cap.n - 1]
-    partes.push(REGRAS_LIVRO, `Aventura: ${livro.titulo}`, `Visão geral:\n${blocos(caber(livro.introducao, 9000))}`,
+    partes.push(feitoPorIA(livro.id) ? REGRAS_CRIADA : REGRAS_LIVRO, `Aventura: ${livro.titulo}`, `Visão geral:\n${blocos(caber(livro.introducao, 9000))}`,
       `Capítulo atual, abertura:\n${blocos(caber(atual?.secoes.slice(0, 12) ?? [], 9000))}`,
       `Seções do capítulo atual: ${[...new Set(atual?.secoes.map((x) => x.titulo))].slice(0, 150).join('; ')}`)
   } else {
@@ -107,7 +109,7 @@ export function montarPedido(c: Campanha, livro: Livro | null, regras: Livro[]):
   }
 
   const turnos = cap.mensagens.filter((m) => m.autor === 'jogador').length
-  const [meio, teto] = livro ? [14, 24] : [8, 14]
+  const [meio, teto] = livro && !feitoPorIA(livro.id) ? [14, 24] : [8, 14]
   if (turnos >= teto) partes.push('Ritmo: este capítulo já rendeu bastante. Leve-o ao desfecho agora.')
   else if (turnos >= meio) partes.push('Ritmo: comece a aproximar a história do desfecho deste capítulo.')
 

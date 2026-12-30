@@ -5,7 +5,7 @@ import { contarPalavras } from '../motor/regras'
 
 export const LIMITE = 250
 
-export function CampoPalavras({ rotulo, ajuda, valor, aoMudar, linhas = 6, exemplo }: { rotulo: string; ajuda?: string; valor: string; aoMudar: (v: string) => void; linhas?: number; exemplo?: string }) {
+export function CampoPalavras({ rotulo, ajuda, valor, aoMudar, linhas = 6, exemplo, children }: { children?: ReactNode; rotulo: string; ajuda?: string; valor: string; aoMudar: (v: string) => void; linhas?: number; exemplo?: string }) {
   const id = useId()
   const n = contarPalavras(valor)
   return (
@@ -14,16 +14,18 @@ export function CampoPalavras({ rotulo, ajuda, valor, aoMudar, linhas = 6, exemp
       {ajuda && <p className="ajuda" id={`${id}a`}>{ajuda}</p>}
       <textarea id={id} rows={linhas} value={valor} placeholder={exemplo} maxLength={4000} aria-describedby={`${ajuda ? `${id}a ` : ''}${id}n`} aria-invalid={n > LIMITE} onChange={(e) => aoMudar(e.target.value)} />
       <p className={n > LIMITE ? 'contador passou' : 'contador'} id={`${id}n`}>{n > LIMITE ? `${n - LIMITE} ${n - LIMITE === 1 ? 'palavra' : 'palavras'} acima do limite de ${LIMITE}` : `${n} de ${LIMITE} palavras`}</p>
+      {children}
     </div>
   )
 }
 
-export function CampoLinha({ rotulo, valor, aoMudar, exemplo, max = 60 }: { rotulo: string; valor: string; aoMudar: (v: string) => void; exemplo?: string; max?: number }) {
+export function CampoLinha({ rotulo, valor, aoMudar, exemplo, max = 60, children }: { children?: ReactNode; rotulo: string; valor: string; aoMudar: (v: string) => void; exemplo?: string; max?: number }) {
   const id = useId()
   return (
     <div className="campo">
       <label htmlFor={id}>{rotulo}</label>
       <input id={id} type="text" value={valor} maxLength={max} placeholder={exemplo} autoComplete="off" onChange={(e) => aoMudar(e.target.value)} />
+      {children}
     </div>
   )
 }

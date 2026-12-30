@@ -139,7 +139,7 @@ export interface Rascunho {
   personagemNome: string
   descricao: string
   grupo: Grupo | null
-  companheiros: { id: string; nome: string; descricao: string }[]
+  companheiros: { id: string; nome: string; descricao: string; retrato?: string }[]
   classe: Classe | null
   pedidoClasse: string
   motivacao: string

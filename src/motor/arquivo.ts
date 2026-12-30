@@ -1,10 +1,12 @@
 import type { Campanha, Capitulo, Classe, Companheiro, Mensagem, Nomeado, Personagem, Rolagem, Tracos } from '../tipos'
 import { ANIMAIS, ATRIBUTOS, BARBAS, CABELOS, CORES_CABELO, CORES_OLHOS, ESPECIES, PELES, TRAJES } from '../tipos'
+import { type Livro, type Secao, feitoPorIA } from './livro'
 import { PERICIAS, normalizarOpcao, novoId } from './regras'
 
 const FORMATO = 'vigesima/campanha'
 
-export const exportar = (c: Campanha) => JSON.stringify({ formato: FORMATO, versao: 1, campanha: c }, null, 2)
+export const exportar = (c: Campanha, livro?: Livro | null) =>
+  JSON.stringify({ formato: FORMATO, versao: 1, campanha: c, ...(livro && feitoPorIA(livro.id) && { aventura: livro }) }, null, 2)
 
 export class ArquivoInvalido extends Error {}
 
@@ -62,6 +64,16 @@ const lerMensagem = (v: unknown): Mensagem => {
 const lerCapitulo = (v: unknown, i: number): Capitulo => {
   const o = obj(v)
   return { n: i + 1, titulo: txt(o.titulo, 200), concluido: o.concluido === true, resumo: txt(o.resumo), mensagens: lista(o.mensagens, lerMensagem, 5000) }
+}
+
+const lerSecao = (v: unknown): Secao => { const o = obj(v); return { titulo: txt(o.titulo, 200), caminho: txt(o.caminho, 400), texto: txt(o.texto, 6000) } }
+
+/** A aventura criada por IA que veio junto com a campanha, se houver. */
+export function importarAventura(json: string): Livro | null {
+  const o = obj(obj(JSON.parse(json)).aventura)
+  const capitulos = lista(o.capitulos, (v) => ({ titulo: txt(obj(v).titulo, 200), secoes: lista(obj(v).secoes, lerSecao, 30) }), 12)
+  if (!feitoPorIA(txt(o.id, 120)) || !capitulos.length) return null
+  return { id: txt(o.id, 120), titulo: txt(o.titulo, 200), tipo: 'aventura', introducao: lista(o.introducao, lerSecao, 10), capitulos, apendices: [], tamanho: num(o.tamanho, 0, 0, 1e7) }
 }
 
 /** Reconstrói a campanha campo a campo: nada que não seja esperado entra no jogo. */

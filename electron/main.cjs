@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url')
 const PAGINA = path.join(__dirname, '..', 'dist')
 const ORIGEM = 'app://vigesima'
 const LOGIN = 'https://auth.openai.com'
+const API = 'https://api.openai.com/v1/'
 let janela = null
 
 // Uma origem própria e estável: é nela que as campanhas ficam guardadas.
@@ -83,10 +84,24 @@ async function pedir(url, corpo) {
   } catch { throw new Error('Sem conexão com a OpenAI. Confira sua internet e tente de novo.') }
 }
 
-for (const [canal, f] of Object.entries({ ler, gravar, escutar, entrar, cancelar, pedir })) {
+/* API da OpenAI: devolve as partes da resposta assim que chegam. */
+async function buscar(id, { url, metodo, cabecalhos, corpo }) {
+  if (!url.startsWith(API)) throw new Error('Endereço não permitido.')
+  const pagina = this.sender
+  const mandar = (parte) => { if (!pagina.isDestroyed()) pagina.send('parte', id, parte) }
+  try {
+    const r = await net.fetch(url, { method: metodo, headers: cabecalhos, body: corpo, credentials: 'omit', signal: AbortSignal.timeout(5 * 60_000) })
+    mandar({ status: r.status, tipo: r.headers.get('content-type') ?? '' })
+    const letras = new TextDecoder()
+    if (r.body) for await (const b of r.body) mandar({ texto: letras.decode(b, { stream: true }) })
+    mandar({ texto: letras.decode(), fim: true })
+  } catch { mandar({ erro: 'Sem conexão com a OpenAI.' }) }
+}
+
+for (const [canal, f] of Object.entries({ ler, gravar, escutar, entrar, cancelar, pedir, buscar })) {
   ipcMain.handle(canal, async (evento, ...args) => {
     if (!evento.senderFrame?.url.startsWith(`${ORIGEM}/`)) return { erro: 'Origem não permitida.' }
-    try { return { valor: await f(...args) } } catch (e) { return { erro: e.message } }
+    try { return { valor: await f.apply(evento, args) } } catch (e) { return { erro: e.message } }
   })
 }
 

@@ -5,7 +5,7 @@ import { campoParcial } from '../ia/cliente'
 import { montarPedido, montarSistema } from '../ia/mestre'
 import { CLASSES, criarClasseSemIA } from '../dados/classes'
 import { CAPITULOS_SINO } from '../dados/sino'
-import { exportar, importar } from './arquivo'
+import { exportar, importar, importarAventura } from './arquivo'
 import { campanhas } from './armazem'
 import { buscar, lerLivro } from './livro'
 import { SINO, criarCampanha, responder } from './partida'
@@ -97,6 +97,12 @@ describe('arquivo', () => {
     const d = importar(exportar(c))
     const semIds = (x: Campanha) => JSON.stringify(x, (k, v) => (k === 'id' ? undefined : v))
     expect(JSON.parse(semIds(d))).toEqual(JSON.parse(semIds(c)))
+  })
+  it('leva junto a aventura criada com IA, e nunca o texto de um livro importado', () => {
+    const l = { id: 'ia:1', titulo: 'A Tartaruga', tipo: 'aventura' as const, introducao: [], capitulos: [{ titulo: 'Um', secoes: [{ titulo: 'Cenas', caminho: 'Um > Cenas', texto: 'Um casco.' }] }], apendices: [], tamanho: 9 }
+    expect(importarAventura(exportar(nova(), l))).toEqual(l)
+    expect(exportar(nova(), { ...l, id: 'livro:x' })).not.toContain('casco')
+    expect(importarAventura(exportar(nova()))).toBeNull()
   })
   it('recusa arquivos estranhos e descarta conteúdo perigoso', () => {
     expect(() => importar('oi')).toThrow(/JSON/)

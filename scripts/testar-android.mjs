@@ -40,7 +40,7 @@ try {
   await ate('Nova campanha'); await espera(1500); foto('inicio'); ok('abre')
   await tocar('Nova campanha'); await ate('Continuar'); await espera(800); foto('criacao')
   sh('input keyevent BACK'); await ate('Nova campanha'); ok('voltar do Android')
-  await tocar('Configurações'); await tocar('OpenAI'); await ate('Continuar com o ChatGPT'); await espera(500); foto('configuracoes')
+  await tocar('Conectar minha IA'); await tocar('OpenAI'); await ate('Continuar com o ChatGPT'); await espera(500); foto('configuracoes')
   await tocar('Continuar com o ChatGPT'); await espera(12_000); foto('login')
   if (!/com\.android\.chrome/.test(sh('dumpsys activity activities | grep -i resumed'))) throw new Error('O navegador não abriu')
   ok('abre o login no navegador')
@@ -78,11 +78,18 @@ try {
       const token = await v('pedir', { url: T + 'api/accounts/oauth/token', corpo: 'grant_type=refresh_token&client_id=x&refresh_token=x' })
       const fora = await v('pedir', { url: 'https://example.com/' }).then(() => 'aceitou', () => 'recusou')
       const api = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer x' } }).then((r) => r.status, String)
-      return JSON.stringify({ lido, apagado, chaves: chaves.status, token: token.status, fora, api })
+      const daConta = await new Promise(async (fim) => {
+        let status, texto = ''
+        await Capacitor.Plugins.Vigesima.addListener('parte', (p) => { if (p.id !== 'teste') return; status ??= p.status; texto += p.texto ?? ''; if (p.fim || p.erro) fim(p.erro ?? status + (JSON.parse(texto).error ? ' lido' : '')) })
+        // Formato de token de conta: a página não consegue ler esta resposta, o aplicativo precisa conseguir.
+        const token = 'Bearer eyJhbGciOiJSUzI1NiJ9.eyJzY29wZSI6ImNoYXRncHQudG9rZW5zLnVzZS5kaXJlY3QifQ.eA'
+        v('buscar', { id: 'teste', url: 'https://api.openai.com/v1/responses', metodo: 'POST', cabecalhos: { authorization: token, 'content-type': 'application/json' }, corpo: '{}' })
+      })
+      return JSON.stringify({ daConta, lido, apagado, chaves: chaves.status, token: token.status, fora, api })
     })()`)
     ws.close()
     console.log(r)
-    if (r !== '{"lido":"ação","apagado":null,"chaves":200,"token":400,"fora":"recusou","api":401}') throw new Error(`Ponte: ${r}`)
+    if (r !== '{"daConta":"401 lido","lido":"ação","apagado":null,"chaves":200,"token":400,"fora":"recusou","api":401}') throw new Error(`Ponte: ${r}`)
     ok('cofre e rede')
   }
   writeFileSync('telas/resultado.txt', feito.join('\n'))

@@ -19,7 +19,7 @@ function girar(e: V, t: number): M {
 const F = (1 + Math.sqrt(5)) / 2
 const VERTICES: V[] = [-1, 1].flatMap((a) => [-F, F].flatMap((b): V[] => [[0, a, b], [a, b, 0], [b, 0, a]])).map(norma)
 interface Face { v: V[]; centro: V; normal: V; cima: V; direita: V; n: number }
-const FACES: Face[] = []
+export const FACES: Face[] = []
 for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) {
   const v = [VERTICES[i], VERTICES[j], VERTICES[k]]
   if ([[0, 1], [1, 2], [0, 2]].some(([a, b]) => Math.hypot(...menos(v[a], v[b])) > 1.1)) continue
@@ -29,7 +29,7 @@ for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1
   FACES.push({ v, centro, normal, cima, direita: cruz(cima, normal), n: 0 })
 }
 // Como em um dado real, faces opostas somam 21.
-const ORDEM = [20, 8, 14, 2, 17, 5, 11, 18, 3, 12]
+const ORDEM = [20, 8, 14, 2, 17, 5, 11, 18, 15, 12]
 for (const f of FACES) {
   if (f.n) continue
   f.n = ORDEM.shift()!

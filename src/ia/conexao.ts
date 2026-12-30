@@ -6,7 +6,12 @@ export type Provedor = 'claude' | 'openai'
 export interface Modelo { id: string; nome: string; nota: string }
 /** Conta do ChatGPT ligada pelo aplicativo. Os tokens não ficam aqui: ver chatgpt.ts. */
 export interface Conta { email: string; modelos: Modelo[] }
-export interface Conexao { provedor: Provedor; chave: string; modelo: string; lembrar: boolean; conta?: Conta }
+export interface Conexao { provedor: Provedor; chave: string; modelo: string; lembrar: boolean; conta?: Conta
+  /** Chave da OpenAI só para pintar retratos, quando o mestre usa outra conta. */
+  chaveImagem?: string }
+
+/** A chave que pinta retratos, se houver. O plano do ChatGPT e o Claude não geram imagens. */
+export const chaveDePintura = (c: Conexao) => (c.provedor === 'openai' && !c.conta ? c.chave : c.chaveImagem) || null
 
 export const MODELOS: Record<Provedor, Modelo[]> = {
   claude: [

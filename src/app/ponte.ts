@@ -1,3 +1,7 @@
+export interface PedidoAPI { url: string; metodo: string; cabecalhos: Record<string, string>; corpo?: string }
+/** A primeira parte traz status e tipo. A última traz fim ou erro. */
+export interface Parte { status?: number; tipo?: string; texto?: string; fim?: boolean; erro?: string }
+
 /** O que os aplicativos de Windows e Android oferecem a mais que o navegador. No site, não existe ponte. */
 export interface Ponte {
   tipo: 'windows' | 'android'
@@ -11,6 +15,8 @@ export interface Ponte {
   cancelar(): Promise<void>
   /** Chamada ao serviço de login da OpenAI. Com corpo, envia um formulário. */
   pedir(url: string, corpo?: string): Promise<{ status: number; texto: string }>
+  /** Chamada à API da OpenAI feita pelo aplicativo. A resposta chega em partes, na ordem. */
+  buscar(pedido: PedidoAPI, ouvir: (parte: Parte) => void): Promise<void>
   /** Só no Android, onde o download comum não funciona. */
   salvarArquivo?(nome: string, texto: string): Promise<boolean>
 }
@@ -22,6 +28,8 @@ type Nativo = {
   entrar(o: { url: string }): Promise<{ consulta: string }>
   cancelar(): Promise<void>
   pedir(o: { url: string; corpo?: string }): Promise<{ status: number; texto: string }>
+  buscar(o: PedidoAPI & { id: string }): Promise<void>
+  addListener(evento: 'parte', f: (p: Parte & { id: string }) => void): Promise<unknown>
   salvarArquivo(o: { nome: string; texto: string }): Promise<{ salvo: boolean }>
 }
 
@@ -34,6 +42,11 @@ export async function abrirPonte(): Promise<Ponte | null> {
   if (!window.androidBridge) return null
   const { registerPlugin } = await import('@capacitor/core')
   const n = registerPlugin<Nativo>('Vigesima')
+  const ouvintes = new Map<string, (p: Parte) => void>()
+  await n.addListener('parte', ({ id, ...p }) => {
+    ouvintes.get(id)?.(p)
+    if (p.fim || p.erro) ouvintes.delete(id)
+  })
   return (ponte = {
     tipo: 'android',
     ler: async (nome) => (await n.ler({ nome })).valor ?? null,
@@ -42,9 +55,36 @@ export async function abrirPonte(): Promise<Ponte | null> {
     entrar: async (url) => (await n.entrar({ url })).consulta,
     cancelar: () => n.cancelar(),
     pedir: (url, corpo) => n.pedir({ url, corpo }),
+    buscar: async (pedido, ouvir) => {
+      const id = crypto.randomUUID()
+      ouvintes.set(id, ouvir)
+      try { await n.buscar({ ...pedido, id }) } catch (e) { ouvintes.delete(id); throw e }
+    },
     salvarArquivo: async (nome, texto) => (await n.salvarArquivo({ nome, texto })).salvo,
   })
 }
 
 /** Para os textos: onde os dados do jogador ficam. */
 export const lugar = () => (ponte ? (ponte.tipo === 'android' ? 'celular' : 'computador') : 'navegador')
+
+/**
+ * Um fetch que passa pelo aplicativo. A API da OpenAI não autoriza páginas a ler respostas pedidas com a conta
+ * do ChatGPT, então a chamada precisa sair do aplicativo, e não da página.
+ */
+export const buscarPeloApp = (p: Ponte): typeof fetch => (entrada, opcoes) => new Promise((ok, erro) => {
+  const cabecalhos: Record<string, string> = {}
+  new Headers(opcoes?.headers).forEach((v, k) => { if (['authorization', 'content-type', 'accept'].includes(k)) cabecalhos[k] = v })
+  const saida = new TextEncoder()
+  let destino!: ReadableStreamDefaultController<Uint8Array>
+  let fechado = false
+  const corpo = new ReadableStream<Uint8Array>({ start: (c) => { destino = c }, cancel: () => { fechado = true } })
+  const falhar = (e: unknown) => { erro(e); if (!fechado) { fechado = true; destino.error(e) } }
+  opcoes?.signal?.addEventListener('abort', () => falhar(new DOMException('Cancelado', 'AbortError')))
+  p.buscar({ url: String(entrada instanceof Request ? entrada.url : entrada), metodo: opcoes?.method ?? 'GET', cabecalhos, corpo: typeof opcoes?.body === 'string' ? opcoes.body : undefined }, (parte) => {
+    if (parte.erro) return falhar(new TypeError(parte.erro))
+    if (parte.status) ok(new Response(corpo, { status: parte.status, headers: { 'content-type': parte.tipo ?? '' } }))
+    if (fechado) return
+    if (parte.texto) destino.enqueue(saida.encode(parte.texto))
+    if (parte.fim) { fechado = true; destino.close() }
+  }).catch(falhar)
+})

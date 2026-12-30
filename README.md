@@ -11,9 +11,14 @@
 
 A cada cena, o jogo oferece 3 decisões com o atributo, o bônus e a chance de sucesso. Você também pode escrever o que quiser. O dado rola, a história anda, e cada capítulo concluído fica guardado para reler.
 
+## O que a IA faz
+
+Com uma conta conectada, a IA narra a aventura inteira, com o texto aparecendo enquanto é escrito, propõe as decisões e julga as ações que você escreve. Na criação, cada campo tem um botão para criar do zero ou melhorar o que você escreveu, com desfazer. Ela também cria classes, aventuras e os retratos do personagem e de quem viaja com ele.
+
 ## Aventuras
 
 - **O Sino Afundado**: aventura original, com 5 capítulos, incluída no jogo. Funciona até sem IA, com cenas escritas.
+- **Criada com IA**: conte uma ideia, ou nenhuma, e a IA escreve 5 capítulos. Você só vê o título e a premissa. Ela acompanha a campanha exportada.
 - **A sua**: importe um livro seu em `.md`. O jogo separa os capítulos por títulos como `# Chapter 1: ...` ou `# Capítulo 1: ...`. O arquivo fica no seu navegador, e só os trechos úteis para a cena vão para a IA que você conectou.
 
 Nenhum livro de terceiros faz parte deste repositório. Não envie os seus para cá.
@@ -35,11 +40,11 @@ Tudo fica em **Configurações** e é opcional: sem IA, a aventura incluída fun
 - **Entrar com o ChatGPT** (aplicativos): usa o limite do seu plano Plus ou Pro, sem chave. Segue o [guia da OpenAI para aplicativos abertos que rodam no aparelho](https://developers.openai.com/siwc/token-sharing-open-source). Em sites hospedados, a OpenAI só libera isso com aprovação prévia, por isso o botão não existe no site.
 - **Chave de API** do [Claude](https://platform.claude.com/settings/keys) ou da [OpenAI](https://platform.openai.com/api-keys): cobrada por uso. A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) usar a assinatura do Claude em outros aplicativos.
 
-A conexão vai direto do seu aparelho para o serviço escolhido, sem servidor no meio. No site, a chave fica no navegador. Nos aplicativos, chave e login ficam cifrados pelo sistema (DPAPI no Windows, Keystore no Android). A pintura de retratos por IA precisa da chave da OpenAI; sem ela, o jogo desenha o retrato a partir da descrição, ou você envia uma imagem.
+A conexão vai direto do seu aparelho para o serviço escolhido, sem servidor no meio. No site, a chave fica no navegador. Nos aplicativos, chave e login ficam cifrados pelo sistema (DPAPI no Windows, Keystore no Android). Nos retratos, a IA conectada faz um desenho. Para pintura, use uma chave da OpenAI: a mesma do mestre ou uma só para imagens, em **Configurações**. Nem o plano do ChatGPT nem o Claude geram imagens em outros aplicativos. Você também pode enviar a sua.
 
 ## Seus dados
 
-Campanhas, retratos e livros ficam no navegador ou no aplicativo (IndexedDB). Site, computador e celular não se falam: leve uma campanha de um para outro com exportar e importar. Limpar os dados do site ou desinstalar o aplicativo do celular apaga tudo, então exporte em JSON o que quiser guardar. O arquivo exportado não leva a chave nem o texto dos livros.
+Campanhas, retratos e livros ficam no navegador ou no aplicativo (IndexedDB). Site, computador e celular não se falam: leve uma campanha de um para outro com exportar e importar. Limpar os dados do site ou desinstalar o aplicativo do celular apaga tudo, então exporte em JSON o que quiser guardar. O arquivo exportado não leva a chave nem o texto dos livros importados.
 
 ## Rodar
 

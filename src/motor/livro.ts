@@ -11,6 +11,9 @@ export interface Livro {
   tamanho: number
 }
 
+/** Aventuras criadas pela IA viajam dentro do arquivo da campanha. Livros importados, não. */
+export const feitoPorIA = (id: string) => id.startsWith('ia:')
+
 const LIMITE_SECAO = 5000
 
 export function lerLivro(nomeArquivo: string, md: string, tipo: Livro['tipo']): Omit<Livro, 'id'> {

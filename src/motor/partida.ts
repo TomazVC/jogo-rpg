@@ -14,7 +14,7 @@ export function criarCampanha(r: Rascunho, livro: Livro | null, tracos: Tracos):
   const pvMax = pvInicial(classe.atributos, classe.dado)
   const companheiros: Companheiro[] = r.grupo === 'solo' ? [] : r.companheiros.map((x) => ({
     id: x.id, tipo: r.grupo === 'animal' ? 'animal' : 'aventureiro', nome: x.nome.trim(), descricao: x.descricao.trim(),
-    pv: 9, pvMax: 9, tracos: tracosDeTexto(x.descricao),
+    pv: 9, pvMax: 9, tracos: tracosDeTexto(x.descricao), retrato: x.retrato,
   }))
   const base: Campanha = {
     id: novoId(), nome: r.nome.trim(), aventuraId: r.aventuraId, aventuraTitulo: livro?.titulo ?? SINO.titulo,

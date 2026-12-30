@@ -1,16 +1,19 @@
 import { SignJWT, exportJWK, generateKeyPair } from 'jose'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Ponte } from '../app/ponte'
+import { describe, expect, it } from 'vitest'
+import { type Parte, type Ponte, buscarPeloApp } from '../app/ponte'
 import { acessoChatGPT, contaAnterior, entrarChatGPT, sairChatGPT } from './chatgpt'
 
 const PLANO = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct'
 const { publicKey, privateKey } = await generateKeyPair('RS256')
 const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: 'k', alg: 'RS256', use: 'sig' }] })
 
+const MODELOS = JSON.stringify({ models: [{ slug: 'm1', display_name: 'Modelo 1', visibility: 'list' }, { slug: 'x', visibility: 'hide' }] })
+
 /** Imita o aparelho e o serviço de login da OpenAI, com assinatura de verdade. */
-function falsa(x: { sub?: string; escopo?: string; nonce?: string; volta?: (q: URLSearchParams) => void; publico?: string; renovar?: () => { status: number; texto: string } } = {}) {
+function falsa(x: { sub?: string; escopo?: string; nonce?: string; volta?: (q: URLSearchParams) => void; publico?: string; renovar?: () => { status: number; texto: string }; api?: Parte[] } = {}) {
   const cofre = new Map<string, string>()
   const pedidos: URLSearchParams[] = []
+  const api: { url: string; cabecalhos: Record<string, string> }[] = []
   let ultimo = new URLSearchParams()
   let n = 0
   const p: Ponte = {
@@ -25,6 +28,7 @@ function falsa(x: { sub?: string; escopo?: string; nonce?: string; volta?: (q: U
       return q.toString()
     },
     cancelar: async () => {},
+    buscar: async (o, ouvir) => { api.push(o); for (const parte of x.api ?? [{ status: 200, tipo: 'application/json' }, { texto: MODELOS }, { fim: true }]) ouvir(parte) },
     pedir: async (url, corpo) => {
       if (url.endsWith('jwks.json')) return { status: 200, texto: jwks }
       const f = new URLSearchParams(corpo)
@@ -36,11 +40,9 @@ function falsa(x: { sub?: string; escopo?: string; nonce?: string; volta?: (q: U
       return { status: 200, texto: JSON.stringify({ access_token: 'acesso', refresh_token: 'r0', id_token, expires_in: 3600, scope: x.escopo ?? PLANO }) }
     },
   }
-  return { p, cofre, pedidos, ultimo: () => ultimo }
+  return { p, cofre, pedidos, api, ultimo: () => ultimo }
 }
 
-beforeEach(() => vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ models: [{ slug: 'm1', display_name: 'Modelo 1', visibility: 'list' }, { slug: 'x', visibility: 'hide' }] }))))
-afterEach(() => vi.unstubAllGlobals())
 
 describe('entrar com o ChatGPT', () => {
   it('registra, confere a identidade e guarda a sessão', async () => {
@@ -55,6 +57,21 @@ describe('entrar com o ChatGPT', () => {
     expect(desafio).toBe(q.get('code_challenge'))
     expect(troca.get('client_id')).toBe('oaiapp_1')
     expect(await acessoChatGPT(f.p)).toBe('acesso')
+    // A lista de modelos sai pelo aplicativo: pela página, a OpenAI não deixa ler a resposta.
+    expect(f.api[0]).toMatchObject({ url: 'https://api.openai.com/v1/models', cabecalhos: { authorization: 'Bearer acesso' } })
+  })
+  it.each([
+    ['sem rede', [{ erro: 'Sem conexão' }]],
+    ['serviço fora do ar', [{ status: 503, tipo: 'text/plain' }, { texto: 'x' }, { fim: true }]],
+    ['lista vazia', [{ status: 200, tipo: '' }, { texto: '{"models":[]}' }, { fim: true }]],
+  ])('conclui o login mesmo sem a lista de modelos: %s', async (_, api) => {
+    const f = falsa({ api })
+    expect((await entrarChatGPT(f.p)).modelos).toHaveLength(1)
+    expect(f.cofre.has('chatgpt.sessao')).toBe(true)
+  })
+  it('mostra o que a OpenAI respondeu quando ela não libera o plano', async () => {
+    const f = falsa({ api: [{ status: 403, tipo: 'application/json' }, { texto: '{"detail":"região não atendida"}' }, { fim: true }] })
+    await expect(entrarChatGPT(f.p)).rejects.toThrow('403, região não atendida')
   })
   it('reaproveita o registro ao voltar e depois de sair', async () => {
     const f = falsa()
@@ -98,5 +115,17 @@ describe('entrar com o ChatGPT', () => {
     resposta = { status: 400, texto: '{"error":"invalid_grant"}' }
     await expect(acessoChatGPT(f.p, 'acesso')).rejects.toThrow('terminou')
     expect(f.cofre.has('chatgpt.sessao')).toBe(false)
+  })
+})
+
+describe('chamada pelo aplicativo', () => {
+  it('entrega a resposta em partes e avisa quando a ligação cai no meio', async () => {
+    const f = falsa({ api: [{ status: 200, tipo: 'text/event-stream' }, { texto: 'data: ação\n' }, { texto: '\n' }, { fim: true }] })
+    const r = await buscarPeloApp(f.p)('https://api.openai.com/v1/responses', { method: 'POST', body: '{}', headers: { Authorization: 'Bearer a', 'X-Outro': '1' } })
+    expect(r.headers.get('content-type')).toBe('text/event-stream')
+    expect(await r.text()).toBe('data: ação\n\n')
+    expect(f.api[0].cabecalhos).toEqual({ authorization: 'Bearer a' })
+    const caiu = falsa({ api: [{ status: 200, tipo: '' }, { texto: 'a' }, { erro: 'caiu' }] })
+    await expect((await buscarPeloApp(caiu.p)('https://api.openai.com/v1/models')).text()).rejects.toThrow('caiu')
   })
 })

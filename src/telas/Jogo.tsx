@@ -9,7 +9,9 @@ import { campanhas as loja } from '../motor/armazem'
 import type { Livro } from '../motor/livro'
 import { FaltaConexao, FaltaLivro, entender, modoDe, responder, ultimoCapitulo } from '../motor/partida'
 import { NOME_ATRIBUTO, PERICIAS, abrirCapitulo, bonusDe, capituloAtual, chance, comSinal, modificador, proficiencia, registrarAcao, resistirMorte, rolar, subirNivel } from '../motor/regras'
+import { RetratoIA } from '../ui/AjudaIA'
 import { Dado } from '../ui/Dado'
+import { Digitando } from '../ui/Digitando'
 import { Retrato } from '../ui/Retrato'
 import { Janela, mensagemDe } from '../ui/pecas'
 import { importarLivro } from './Ajustes'
@@ -62,7 +64,7 @@ function Barra({ pv, max }: { pv: number; max: number }) {
   return <div className="barra" role="meter" aria-label="Vida" aria-valuenow={pv} aria-valuemin={0} aria-valuemax={max}><span style={{ width: `${(pv / max) * 100}%` }} /><em>{pv} de {max} de vida</em></div>
 }
 
-function Painel({ c, aba, setAba, aoFechar, usar, reler, titulos }: { c: Campanha; aba: Aba; setAba: (a: Aba) => void; aoFechar: () => void; usar: (t: string) => void; reler: (x: Capitulo) => void; titulos: string[] }) {
+function Painel({ c, aba, setAba, aoFechar, usar, reler, titulos, conexao, aoRetratar }: { conexao: Conexao | null; aoRetratar: (id: string, imagem: string) => void; c: Campanha; aba: Aba; setAba: (a: Aba) => void; aoFechar: () => void; usar: (t: string) => void; reler: (x: Capitulo) => void; titulos: string[] }) {
   const p = c.personagem
   const jogando = c.situacao === 'jogando' && c.opcoes.length > 0
   return (
@@ -72,6 +74,7 @@ function Painel({ c, aba, setAba, aoFechar, usar, reler, titulos }: { c: Campanh
       </div>
       {aba === 'ficha' && <>
         <div className="moldura menor"><Retrato tracos={p.tracos} imagem={p.retrato} nome={p.nome} /></div>
+        <RetratoIA conexao={conexao} quem={`${p.nome}: ${p.descricao}\nClasse: ${p.classe.nome}`} tem={!!p.retrato} aoCriar={(i) => aoRetratar('heroi', i)} />
         <p className="centro">{p.classe.nome} de nível {p.nivel}</p>
         <Barra pv={p.pv} max={p.pvMax} />
         <dl className="atributos">{ATRIBUTOS.map((a) => <div key={a}><dt>{NOME_ATRIBUTO[a]}</dt><dd>{comSinal(modificador(p.atributos[a]))}</dd><dd className="fraco">{p.atributos[a]}</dd></div>)}</dl>
@@ -89,14 +92,14 @@ function Painel({ c, aba, setAba, aoFechar, usar, reler, titulos }: { c: Campanh
         {p.itens.length ? <ul className="itens">{p.itens.map((h, i) => <li key={i}><span><strong>{h.nome}</strong><span>{h.descricao}</span></span>{jogando && <button className="botao pequeno" onClick={() => usar(`Uso ${h.nome} para `)}>Usar</button>}</li>)}</ul> : <p className="ajuda centro">A mochila está vazia. O que você encontrar aparece aqui.</p>}
       </>}
       {aba === 'grupo' && c.companheiros.map((x) => (
-        <section key={x.id} className="companheiro"><div className="moldura menor"><Retrato tracos={x.tracos} imagem={x.retrato} nome={x.nome} animal={x.tipo === 'animal'} /></div><h3>{x.nome}</h3><Barra pv={x.pv} max={x.pvMax} /><p>{x.descricao}</p></section>
+        <section key={x.id} className="companheiro"><div className="moldura menor"><Retrato tracos={x.tracos} imagem={x.retrato} nome={x.nome} animal={x.tipo === 'animal'} /></div><h3>{x.nome}</h3><Barra pv={x.pv} max={x.pvMax} /><p>{x.descricao}</p><RetratoIA conexao={conexao} quem={`${x.tipo === 'animal' ? 'Animal' : 'Aventureiro'} ${x.nome}: ${x.descricao}`} tem={!!x.retrato} aoCriar={(i) => aoRetratar(x.id, i)} /></section>
       ))}
       {aba === 'capitulos' && <>
         <ol className="capitulos">{titulos.map((t, i) => {
           const x = c.capitulos[i]
           return <li key={i} className={x ? '' : 'futuro'}>{x?.concluido ? <button className="cartao" onClick={() => reler(x)}><strong>{x.titulo}</strong><span>{x.resumo}</span><span className="fraco">Reler conversa</span></button> : <div className="cartao parado"><strong>{x ? t : 'Ainda por vir'}</strong>{x && <span className="fraco">Em andamento</span>}</div>}</li>
         })}</ol>
-        <div className="acoes"><button className="botao" onClick={() => baixar(c)}>Exportar campanha</button></div>
+        <div className="acoes"><button className="botao" onClick={() => void baixar(c)}>Exportar campanha</button></div>
       </>}
     </Janela>
   )
@@ -112,6 +115,10 @@ export function Jogo({ inicial, livros, conexao, recarregar }: { inicial: Campan
   const [erro, setErro] = useState<{ texto: string; tipo?: 'conexao' | 'livro' } | null>(null)
   const [rolagem, setRolagem] = useState<{ r: Rolagem; texto: string } | null>(null)
   const [clima, setClima] = useState<'sucesso' | 'falha'>()
+  /** A resposta do mestre que ainda está sendo escrita na tela. */
+  const [nova, setNova] = useState<string | null>(null)
+  const ultima = useRef(inicial)
+  const retratos = useRef<Record<string, string>>({})
   const trava = useRef(false)
   const vivo = useRef(true)
   const entrada = useRef<HTMLTextAreaElement>(null)
@@ -123,7 +130,11 @@ export function Jogo({ inicial, livros, conexao, recarregar }: { inicial: Campan
 
   useEffect(() => { vivo.current = true; return () => { vivo.current = false } }, [])
 
-  const guardar = useCallback(async (n: Campanha) => {
+  const guardar = useCallback(async (base: Campanha) => {
+    // Um retrato criado enquanto o mestre narra não pode se perder quando a resposta chega.
+    const r = retratos.current
+    const n: Campanha = { ...base, personagem: { ...base.personagem, retrato: r.heroi ?? base.personagem.retrato }, companheiros: base.companheiros.map((x) => ({ ...x, retrato: r[x.id] ?? x.retrato })) }
+    ultima.current = n
     if (vivo.current) setC(n)
     try { await loja.salvar(n) } catch { if (vivo.current) setErro({ texto: 'Não consegui salvar: o espaço do navegador acabou. Exporte a campanha para não perder o progresso.' }) }
   }, [])
@@ -138,7 +149,9 @@ export function Jogo({ inicial, livros, conexao, recarregar }: { inicial: Campan
     try {
       const regras = livros.filter((l) => l.tipo === 'regras')
       const alvo = livros.find((l) => l.id === base.aventuraId) ?? null
-      await guardar(await responder(base, conexao, alvo, regras, (t) => vivo.current && setParcial(t)))
+      const resposta = await responder(base, conexao, alvo, regras, (t) => vivo.current && setParcial(t))
+      if (vivo.current) setNova(capituloAtual(resposta).mensagens.at(-1)?.id ?? null)
+      await guardar(resposta)
     } catch (e) {
       setErro({ texto: mensagemDe(e), tipo: e instanceof FaltaConexao ? 'conexao' : e instanceof FaltaLivro ? 'livro' : undefined })
     } finally {
@@ -155,13 +168,13 @@ export function Jogo({ inicial, livros, conexao, recarregar }: { inicial: Campan
     if (esperando) void chamarMestre(c)
   }, [c, esperando, chamarMestre])
 
-  // Depois da resposta, a leitura começa na ação do jogador, e não no fim do texto.
-  const ultimaMsg = cap.mensagens.at(-1)
+  // A leitura começa na ação do jogador, e não no fim do texto.
+  const ultimaAcao = cap.mensagens.findLast((m) => m.autor === 'jogador')?.id
   useEffect(() => {
     const falas = document.querySelectorAll('.conversa > .fala.jogador')
     if (rolagem || !falas.length) return
     falas[falas.length - 1].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-  }, [ultimaMsg?.id, rolagem])
+  }, [ultimaAcao, rolagem])
 
   const jogar = async (o: Opcao) => {
     if (trava.current) return
@@ -193,12 +206,15 @@ export function Jogo({ inicial, livros, conexao, recarregar }: { inicial: Campan
     await guardar(nova)
     void chamarMestre(nova)
   }
-  const sair = async () => { await loja.salvar(c).catch(() => {}); await recarregar(); ir('') }
+  const retratar = (id: string, imagem: string) => { retratos.current[id] = imagem; void guardar(ultima.current) }
+  const sair = async () => { await loja.salvar(ultima.current).catch(() => {}); await recarregar(); ir('') }
   const religarLivro = async () => { try { if (await importarLivro('aventura', livros)) await recarregar() } catch (e) { setErro({ texto: mensagemDe(e), tipo: 'livro' }) } }
 
   const caido = c.situacao === 'jogando' && p.pv === 0
   // Enquanto o dado rola, a resposta do mestre fica guardada para não estragar a surpresa.
-  const visiveis = rolagem ? cap.mensagens.slice(0, cap.mensagens.findLastIndex((m) => m.autor === 'jogador') + 1).slice(0, -1) : cap.mensagens
+  const visiveis = rolagem ? cap.mensagens.slice(0, cap.mensagens.findLastIndex((m) => m.autor === 'jogador') + 1).slice(0, -1) : cap.mensagens.filter((m) => m.id !== nova)
+  const escrita = nova ? cap.mensagens.find((m) => m.id === nova)?.texto ?? '' : parcial
+  const livreParaAgir = !rolagem && !ocupado && !nova
   const botoes: [Aba, string, typeof UserRound][] = [['ficha', 'Ficha', UserRound], ['mochila', 'Mochila', Backpack], ...(c.companheiros.length ? [['grupo', 'Companhia', Users] as [Aba, string, typeof UserRound]] : []), ['capitulos', 'Capítulos', ScrollText]]
 
   return (
@@ -212,10 +228,11 @@ export function Jogo({ inicial, livros, conexao, recarregar }: { inicial: Campan
       <main className="conversa">
         <div className="abertura"><p>Capítulo {cap.n}</p><h1>{cap.titulo}</h1></div>
         {visiveis.map((m) => <Fala key={m.id} m={m} />)}
-        {!rolagem && parcial && <div className="fala mestre">{parcial.split(/\n{2,}/).map((x, i) => <p key={i}>{x}</p>)}</div>}
-        {!rolagem && ocupado && !parcial && <p className="pensando" role="status">{ocupado === 'entendendo' ? 'O mestre considera sua ideia' : 'O mestre está narrando'}<i /><i /><i /></p>}
+        {!rolagem && escrita && <Digitando texto={escrita} completo={!!nova} aoTerminar={() => setNova(null)} />}
+        {!rolagem && ocupado && !escrita && <p className="pensando" role="status">{ocupado === 'entendendo' ? 'O mestre considera sua ideia' : 'O mestre está narrando'}<i /><i /><i /></p>}
 
-        {!rolagem && !ocupado && <>
+        {livreParaAgir && <>
+          {modoDe(c, conexao, livro) === 'roteiro' && <p className="ajuda centro">Você está jogando sem IA, com um roteiro fixo. <a href="#/configuracoes">Conectar minha IA</a></p>}
           {erro && <div className="recado" role="alert"><p>{erro.texto}</p><div className="acoes">
             {erro.tipo === 'livro' ? <button className="botao principal" onClick={religarLivro}>Importar arquivo</button> : erro.tipo === 'conexao' ? <button className="botao principal" onClick={() => ir('configuracoes')}>Conectar minha conta</button> : esperando && <button className="botao principal" onClick={() => chamarMestre(c)}>Tentar de novo</button>}
           </div></div>}
@@ -242,7 +259,7 @@ export function Jogo({ inicial, livros, conexao, recarregar }: { inicial: Campan
       </main>
 
       {rolagem && <Rolando r={rolagem.r} texto={rolagem.texto} aoFechar={() => { setClima(rolagem.r.sucesso ? 'sucesso' : 'falha'); setRolagem(null) }} />}
-      {aba && <Painel c={c} aba={aba} setAba={setAba} titulos={titulos} aoFechar={() => setAba(null)} usar={(t) => { setAba(null); setTexto(t); setTimeout(() => entrada.current?.focus(), 50) }} reler={(x) => { setAba(null); setRelendo(x) }} />}
+      {aba && <Painel conexao={conexao} aoRetratar={retratar} c={c} aba={aba} setAba={setAba} titulos={titulos} aoFechar={() => setAba(null)} usar={(t) => { setAba(null); setTexto(t); setTimeout(() => entrada.current?.focus(), 50) }} reler={(x) => { setAba(null); setRelendo(x) }} />}
       {relendo && <Janela titulo={relendo.titulo} aoFechar={() => { setRelendo(null); setAba('capitulos') }}><div className="releitura">{relendo.mensagens.map((m) => <Fala key={m.id} m={m} />)}</div></Janela>}
     </div>
   )

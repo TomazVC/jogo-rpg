@@ -12,18 +12,22 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
 
 @CapacitorPlugin(name = "Vigesima")
 public class VigesimaPlugin extends Plugin {
 
     private static final String LOGIN = "https://auth.openai.com/";
+    private static final String API = "https://api.openai.com/v1/";
     private Cofre cofre;
     private Escuta escuta;
 
@@ -126,6 +130,64 @@ public class VigesimaPlugin extends Plugin {
                 call.resolve(new JSObject().put("status", status).put("texto", texto));
             } catch (IOException e) {
                 call.reject("Sem conexão com a OpenAI. Confira sua internet e tente de novo.");
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }).start();
+    }
+
+    private void mandar(String id, JSObject parte) {
+        notifyListeners("parte", parte.put("id", id));
+    }
+
+    /** API da OpenAI: devolve as linhas da resposta assim que chegam. */
+    @PluginMethod
+    public void buscar(PluginCall call) {
+        String id = call.getString("id"), url = call.getString("url", ""), metodo = call.getString("metodo", "GET"), corpo = call.getString("corpo");
+        JSObject cabecalhos = call.getObject("cabecalhos", new JSObject());
+        if (!url.startsWith(API)) {
+            call.reject("Endereço não permitido.");
+            return;
+        }
+        call.resolve();
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(30000);
+                c.setReadTimeout(180000);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestMethod(metodo);
+                // Sem compressão, cada trecho da narração chega na hora em que é escrito.
+                c.setRequestProperty("Accept-Encoding", "identity");
+                for (Iterator<String> nomes = cabecalhos.keys(); nomes.hasNext(); ) {
+                    String nome = nomes.next();
+                    c.setRequestProperty(nome, cabecalhos.getString(nome));
+                }
+                if (corpo != null) {
+                    c.setDoOutput(true);
+                    c.getOutputStream().write(corpo.getBytes(StandardCharsets.UTF_8));
+                }
+                int status = c.getResponseCode();
+                String tipo = c.getContentType();
+                mandar(id, new JSObject().put("status", status).put("tipo", tipo == null ? "" : tipo));
+                InputStream entrada = status < 400 ? c.getInputStream() : c.getErrorStream();
+                if (entrada != null) {
+                    BufferedReader leitor = new BufferedReader(new InputStreamReader(entrada, StandardCharsets.UTF_8));
+                    StringBuilder parte = new StringBuilder();
+                    for (String linha; (linha = leitor.readLine()) != null; ) {
+                        parte.append(linha).append('\n');
+                        // Uma linha vazia fecha um evento.
+                        if (linha.isEmpty() || parte.length() > 65536) {
+                            mandar(id, new JSObject().put("texto", parte.toString()));
+                            parte.setLength(0);
+                        }
+                    }
+                    if (parte.length() > 0) mandar(id, new JSObject().put("texto", parte.toString()));
+                }
+                mandar(id, new JSObject().put("fim", true));
+            } catch (IOException | RuntimeException e) {
+                mandar(id, new JSObject().put("erro", "Sem conexão com a OpenAI."));
             } finally {
                 if (c != null) c.disconnect();
             }

@@ -4,10 +4,11 @@ import type { Campanha } from '../tipos'
 import { BaixarApp } from '../app/baixar'
 import { lugar, ponte } from '../app/ponte'
 import { USO_DO_PLANO, contaAnterior, entrarChatGPT, sairChatGPT } from '../ia/chatgpt'
+import { conferirMestre } from '../ia/ajuda'
 import { type Conexao, MODELOS, type Provedor, modelosDe } from '../ia/conexao'
 import { testarChave } from '../ia/cliente'
 import { livros as loja } from '../motor/armazem'
-import { type Livro, lerLivro } from '../motor/livro'
+import { type Livro, feitoPorIA, lerLivro } from '../motor/livro'
 import { novoId } from '../motor/regras'
 import { Confirmar, Janela, lerArquivo, mensagemDe } from '../ui/pecas'
 
@@ -37,18 +38,38 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
   const [entrando, setEntrando] = useState(false)
   const [anterior, setAnterior] = useState<string | null>(null)
   const [boasVindas, setBoasVindas] = useState(false)
+  const [conferindo, setConferindo] = useState(false)
+  const [chaveImagem, setChaveImagem] = useState('')
   const ligada = conexao?.provedor === prov ? conexao : null
 
   useEffect(() => { if (ponte) void contaAnterior(ponte).then(setAnterior) }, [conexao])
   useEffect(() => () => { void ponte?.cancelar() }, [])
 
+  /** Só dá a conta por pronta depois de uma resposta de verdade do mestre. */
+  const conferir = async (c: Conexao) => {
+    setConferindo(true)
+    setAviso('Conta conectada. Testando o mestre…')
+    try { await conferirMestre(c); setAviso('Tudo pronto. O mestre respondeu.') }
+    catch (e) { setAviso(`A conta está conectada, mas o mestre não respondeu. ${mensagemDe(e)}`) }
+    finally { setConferindo(false) }
+  }
+  const guardarChaveImagem = async () => {
+    setOcupado(true)
+    setAviso('')
+    try { const k = chaveImagem.trim(); await testarChave({ provedor: 'openai', chave: k, modelo: '', lembrar }); mudarConexao({ ...conexao!, chaveImagem: k }); setChaveImagem(''); setAviso('Pintura de retratos ligada.') }
+    catch (e) { setAviso(mensagemDe(e)) }
+    finally { setOcupado(false) }
+  }
   const entrar = async (outra = false) => {
     setEntrando(true)
     setAviso('')
     try {
       const conta = await entrarChatGPT(ponte!, outra)
-      mudarConexao({ provedor: 'openai', chave: '', modelo: conta.modelos[0].id, lembrar: true, conta })
+      const nova: Conexao = { provedor: 'openai', chave: '', modelo: conta.modelos[0].id, lembrar: true, conta, chaveImagem: conexao?.chaveImagem }
+      mudarConexao(nova)
       setBoasVindas(true)
+      setEntrando(false)
+      await conferir(nova)
     } catch (e) { setAviso(mensagemDe(e)) }
     finally { setEntrando(false) }
   }
@@ -61,10 +82,10 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
       : confirmado ? 'Você saiu da conta do ChatGPT.' : 'Você saiu neste aparelho, mas a OpenAI não confirmou. Para garantir, desconecte o jogo nas configurações do ChatGPT.')
   }
   const conectar = async () => {
-    const nova: Conexao = { provedor: prov, chave: chave.trim(), modelo: MODELOS[prov][0].id, lembrar }
+    const nova: Conexao = { provedor: prov, chave: chave.trim(), modelo: MODELOS[prov][0].id, lembrar, chaveImagem: conexao?.chaveImagem }
     setOcupado(true)
     setAviso('')
-    try { await testarChave(nova); if (conexao?.conta) await sairChatGPT(ponte!); mudarConexao(nova); setChave(''); setAviso('Conta conectada. O mestre está pronto.') }
+    try { await testarChave(nova); if (conexao?.conta) await sairChatGPT(ponte!); mudarConexao(nova); setChave(''); await conferir(nova) }
     catch (e) { setAviso(mensagemDe(e)) }
     finally { setOcupado(false) }
   }
@@ -91,7 +112,7 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
                 <label key={m.id}><input type="radio" name="modelo" checked={ligada.modelo === m.id} onChange={() => mudarConexao({ ...ligada, modelo: m.id })} /><span><strong>{m.nome}</strong>{m.nota && <span className="fraco">{m.nota}</span>}</span></label>
               ))}
             </fieldset>
-            <div className="acoes"><button className="botao perigo" disabled={ocupado} onClick={desconectar}>{ligada.conta ? 'Sair do ChatGPT' : `Desconectar ${NOMES[prov]}`}</button></div>
+            <div className="acoes"><button className="botao" disabled={conferindo || ocupado} onClick={() => conferir(ligada)}>{conferindo ? 'Testando…' : 'Testar o mestre'}</button><button className="botao perigo" disabled={ocupado} onClick={desconectar}>{ligada.conta ? 'Sair do ChatGPT' : `Desconectar ${NOMES[prov]}`}</button></div>
           </>
         ) : (
           <>
@@ -124,15 +145,28 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
           </form>
           </>
         )}
-        {prov === 'openai' && <p className="ajuda centro">{ligada?.conta ? 'O plano do ChatGPT não pinta retratos em aplicativos. Para isso, use uma chave de API.' : 'Com a chave de API da OpenAI você também pode pintar o retrato do personagem.'}</p>}
         <p className="aviso" role="status">{aviso}</p>
       </section>
+
+      {conexao && <section className="bloco">
+        <h2>Retratos</h2>
+        {conexao.provedor === 'openai' && !conexao.conta ? <p className="ajuda centro">Sua chave da OpenAI já pinta os retratos dos personagens.</p> : conexao.chaveImagem ? <>
+          <p className="ajuda centro">Os retratos são pintados com a sua chave de imagens, cobrada por uso.</p>
+          <div className="acoes"><button className="botao" onClick={() => mudarConexao({ ...conexao, chaveImagem: undefined })}>Remover chave de imagens</button></div>
+        </> : <>
+          <p className="ajuda centro">{conexao.conta ? 'O plano do ChatGPT não gera imagens em aplicativos' : 'O Claude não gera imagens'}, então sua IA desenha os retratos. Se quiser retratos pintados, junte uma chave de API da OpenAI só para isso, cobrada por uso.</p>
+          <form onSubmit={(e) => { e.preventDefault(); void guardarChaveImagem() }}>
+            <div className="campo"><label htmlFor="chave-imagem">Chave de imagens da OpenAI (opcional)</label><input id="chave-imagem" type="password" autoComplete="off" spellCheck={false} value={chaveImagem} onChange={(e) => setChaveImagem(e.target.value)} /></div>
+            <div className="acoes"><button className="botao" disabled={!chaveImagem.trim() || ocupado}>Ligar pintura</button></div>
+          </form>
+        </>}
+      </section>}
 
       <section className="bloco">
         <h2>Seus livros</h2>
         <p className="ajuda centro">Importe seus arquivos .md. Eles ficam neste {lugar()}, e só os trechos úteis para a cena vão para a IA que você conectou. Aventuras são importadas ao criar a campanha. Aqui você adiciona livros de regras para o mestre consultar.</p>
         {livros.length > 0 && <ul className="livros">{livros.map((l) => (
-          <li key={l.id}><span><strong>{l.titulo}</strong><span className="fraco">{l.tipo === 'aventura' ? `Aventura com ${l.capitulos.length} capítulos` : 'Regras'}</span></span><button className="icone" aria-label={`Remover ${l.titulo}`} onClick={() => setTirar(l)}><Trash2 size={18} /></button></li>
+          <li key={l.id}><span><strong>{l.titulo}</strong><span className="fraco">{l.tipo === 'aventura' ? `Aventura com ${l.capitulos.length} capítulos${feitoPorIA(l.id) ? ', criada com IA' : ''}` : 'Regras'}</span></span><button className="icone" aria-label={`Remover ${l.titulo}`} onClick={() => setTirar(l)}><Trash2 size={18} /></button></li>
         ))}</ul>}
         <div className="acoes"><button className="botao" onClick={importar}><Upload size={17} /> Importar livro de regras</button></div>
         <p className="aviso" role="status">{avisoLivro}</p>
@@ -152,7 +186,7 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
         <p className="centro">As respostas do mestre contam no limite do seu plano. Você acompanha e controla esse uso nas configurações do ChatGPT.</p>
         <div className="acoes"><button className="botao principal" onClick={() => setBoasVindas(false)}>Entendi</button></div>
       </Janela>}
-      {tirar && <Confirmar titulo="Remover livro" texto={campanhas.some((c) => c.aventuraId === tirar.id) ? 'Há campanhas que usam este livro. Elas ficam pausadas até você importar o mesmo arquivo de novo.' : `O livro sai deste ${lugar()}. Seu arquivo original não é alterado.`} sim="Remover livro" aoNao={() => setTirar(null)} aoSim={async () => { await loja.apagar(tirar.id); setTirar(null); await recarregar() }} />}
+      {tirar && <Confirmar titulo="Remover livro" texto={feitoPorIA(tirar.id) ? 'Esta aventura foi criada com IA e não pode ser recuperada. As campanhas que a usam param de avançar.' : campanhas.some((c) => c.aventuraId === tirar.id) ? 'Há campanhas que usam este livro. Elas ficam pausadas até você importar o mesmo arquivo de novo.' : `O livro sai deste ${lugar()}. Seu arquivo original não é alterado.`} sim="Remover livro" aoNao={() => setTirar(null)} aoSim={async () => { await loja.apagar(tirar.id); setTirar(null); await recarregar() }} />}
     </main>
   )
 }

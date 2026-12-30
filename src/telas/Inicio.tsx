@@ -1,21 +1,22 @@
 import { useState } from 'react'
-import { Download, Settings, Trash2, Upload } from 'lucide-react'
+import { Download, Settings, Sparkles, Trash2, Upload } from 'lucide-react'
 import type { Campanha } from '../tipos'
 import type { Conexao } from '../ia/conexao'
 import { modelosDe } from '../ia/conexao'
 import { lugar, ponte } from '../app/ponte'
 import { ir } from '../App'
-import { campanhas as loja } from '../motor/armazem'
-import { exportar, importar } from '../motor/arquivo'
+import { campanhas as loja, livros as lojaLivros } from '../motor/armazem'
+import { exportar, importar, importarAventura } from '../motor/arquivo'
 import { capituloAtual, novoId, sortearD20 } from '../motor/regras'
 import { Dado, type Tom } from '../ui/Dado'
 import { Retrato } from '../ui/Retrato'
 import { Confirmar, lerArquivo, mensagemDe } from '../ui/pecas'
 
-export function baixar(c: Campanha) {
+export async function baixar(c: Campanha) {
+  const texto = exportar(c, await lojaLivros.ler(c.aventuraId).catch(() => null))
   const nome = `${c.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'campanha'}.json`
-  if (ponte?.salvarArquivo) { void ponte.salvarArquivo(nome, exportar(c)); return }
-  const url = URL.createObjectURL(new Blob([exportar(c)], { type: 'application/json' }))
+  if (ponte?.salvarArquivo) { void ponte.salvarArquivo(nome, texto); return }
+  const url = URL.createObjectURL(new Blob([texto], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
   a.download = nome
@@ -36,7 +37,10 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
     const f = await lerArquivo('.json,application/json')
     if (!f) return
     try {
-      const c = importar(await f.text())
+      const texto = await f.text()
+      const c = importar(texto)
+      const aventura = importarAventura(texto)
+      if (aventura && !(await lojaLivros.ler(aventura.id))) await lojaLivros.salvar(aventura)
       const repetida = campanhas.some((x) => x.id === c.id)
       await loja.salvar(repetida ? { ...c, id: novoId(), nome: `${c.nome} (cópia)` } : c)
       await recarregar()
@@ -56,10 +60,10 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
         <button className="botao principal grande" onClick={() => ir('nova')}>Nova campanha</button>
         <div className="acoes">
           <button className="botao" onClick={importarArquivo}><Upload size={17} /> Importar campanha</button>
-          <button className="botao" onClick={() => ir('configuracoes')}><Settings size={17} /> Configurações</button>
+          <button className="botao" onClick={() => ir('configuracoes')}>{conexao ? <><Settings size={17} /> Configurações</> : <><Sparkles size={17} /> Conectar minha IA</>}</button>
         </div>
       </div>
-      <p className="ajuda centro" role="status">{aviso || (conexao ? `Mestre: ${modelosDe(conexao).find((m) => m.id === conexao.modelo)?.nome}${conexao.conta ? ', no plano do ChatGPT' : ''}` : 'Sem IA conectada, você joga a aventura incluída com o mestre de bolso.')}</p>
+      <p className="ajuda centro" role="status">{aviso || (conexao ? `Mestre: ${modelosDe(conexao).find((m) => m.id === conexao.modelo)?.nome}${conexao.conta ? ', no plano do ChatGPT' : ''}` : 'Conecte sua IA para ela narrar, criar aventuras, personagens e retratos. Sem ela, a aventura incluída segue um roteiro fixo.')}</p>
 
       {campanhas.length > 0 && (
         <section className="lista" aria-labelledby="camp">
@@ -72,7 +76,7 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
                   <span><strong>{c.nome}</strong><span>{c.personagem.nome}, {c.personagem.classe.nome} de nível {c.personagem.nivel}</span><span className="fraco">{estado(c)}</span></span>
                 </button>
                 <div className="lado">
-                  <button className="icone" aria-label={`Exportar ${c.nome}`} title="Exportar" onClick={() => baixar(c)}><Download size={18} /></button>
+                  <button className="icone" aria-label={`Exportar ${c.nome}`} title="Exportar" onClick={() => void baixar(c)}><Download size={18} /></button>
                   <button className="icone" aria-label={`Apagar ${c.nome}`} title="Apagar" onClick={() => setApagar(c)}><Trash2 size={18} /></button>
                 </div>
               </li>

@@ -76,6 +76,8 @@ textarea { resize: vertical; } ::placeholder { color: #a4969a; opacity: 1; } inp
 .atributos { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4rem; text-align: center; } .atributos > div { padding: .5rem .1rem; background: var(--vidro); border-radius: 8px; min-width: 0; } .atributos dt { font-size: .9rem; color: var(--cinza); } .atributos dd:nth-child(2) { font: 600 1.6rem/1.2 var(--titulo); } .atributos dd.fraco { font-size: .95rem; }
 .moldura { width: min(100%, 19rem); aspect-ratio: 10/11; margin-inline: auto; border-radius: 50% 50% 12px 12px / 42% 42% 12px 12px; overflow: hidden; box-shadow: 0 0 0 2px #1a0f1d, 0 0 0 4px #b0713c, 0 24px 60px rgb(226 112 58 / .25); } .moldura.menor { width: 9.5rem; }
 .retrato { display: block; width: 100%; height: 100%; object-fit: cover; } .pintando .retrato { animation: respirar 1.6s infinite alternate; } @keyframes respirar { to { opacity: .45; } }
+.ajuda-ia { display: flex; flex-wrap: wrap; gap: 0 1.25rem; justify-content: center; } .ajuda-ia .erro { flex-basis: 100%; } .link.ia { color: var(--brasa); font-weight: 500; } .link:disabled { text-decoration: none; }
+.retrato-ia { display: grid; gap: .6rem; justify-items: center; }
 .navegar .botao { flex: 1; max-width: 16rem; }
 
 .mesa { min-height: 100dvh; }
@@ -86,6 +88,8 @@ textarea { resize: vertical; } ::placeholder { color: #a4969a; opacity: 1; } inp
 .abertura { text-align: center; padding-block: 1rem; color: var(--cinza); } .abertura h1 { color: var(--osso); }
 .fala.mestre { font: 400 1.25rem/1.6 var(--texto); display: grid; gap: .85rem; text-wrap: pretty; }
 .fala.jogador { scroll-margin-top: 7rem; justify-self: center; text-align: center; max-width: 34rem; padding: .7rem 1.3rem; border-radius: 14px; background: rgb(240 166 75 / .13); font-weight: 500; } .selo { font-weight: 400; font-size: 1rem; } .selo.bom { color: var(--bom); } .selo.ruim { color: var(--ruim); }
+.escrevendo { cursor: pointer; } .escrevendo .link { justify-self: center; font: 400 1rem var(--ui); }
+.pena { display: inline-block; width: .5em; height: 1.05em; margin-left: .1em; vertical-align: -.15em; border-radius: 2px; background: var(--brasa); animation: brasa 1s infinite; }
 .avisos { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.2rem; font: 500 1rem/1.5 var(--ui); color: var(--brasa); }
 .pensando { text-align: center; color: var(--cinza); } .pensando i { display: inline-block; width: 5px; height: 5px; margin-left: 5px; border-radius: 50%; background: var(--brasa); animation: brasa 1.2s infinite; } .pensando i:nth-child(2) { animation-delay: .2s; } .pensando i:nth-child(3) { animation-delay: .4s; } @keyframes brasa { 50% { opacity: .15; } }
 .decisao { display: grid; gap: .6rem; padding-top: .5rem; } .decisao h2 { margin-bottom: .2rem; }

@@ -1,6 +1,9 @@
-import { ponte } from '../app/ponte'
+import { buscarPeloApp, ponte } from '../app/ponte'
 import { acessoChatGPT, erroDoPlano } from './chatgpt'
-import { type Conexao, ErroIA } from './conexao'
+import { type Conexao, ErroIA, chaveDePintura } from './conexao'
+
+/** No aplicativo, tudo o que vai para a OpenAI sai por ele. No site, sai do navegador. */
+const rede = () => ({ dangerouslyAllowBrowser: true, ...(ponte && { fetch: buscarPeloApp(ponte) }) })
 
 export interface Pedido {
   sistema: string
@@ -42,7 +45,7 @@ async function comClaude(c: Conexao, p: Pedido): Promise<string> {
     let parcial = ''
     fluxo.on('streamEvent', (e) => {
       if (e.type === 'content_block_start' && e.content_block.type === 'text') parcial = ''
-      if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') p.aoReceber?.((parcial += e.delta.text))
+      if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') { parcial += e.delta.text; p.aoReceber?.(parcial) }
     })
     const r = await fluxo.finalMessage()
     if (r.stop_reason === 'refusal') throw new ErroIA(RECUSA)
@@ -61,7 +64,7 @@ async function comOpenAI(c: Conexao, p: Pedido, recusado?: string): Promise<stri
   const { default: OpenAI } = await import('openai')
   const plano = !!c.conta
   const acesso = plano ? await acessoChatGPT(ponte!, recusado) : c.chave
-  const cliente = new OpenAI({ apiKey: acesso, dangerouslyAllowBrowser: true, ...(plano && { maxRetries: 0 }) })
+  const cliente = new OpenAI({ apiKey: acesso, ...rede(), ...(plano && { maxRetries: 0 }) })
   const semFormato = plano && semSuporte.has('formato')
   try {
     const fluxo = await cliente.responses.create({
@@ -77,7 +80,7 @@ async function comOpenAI(c: Conexao, p: Pedido, recusado?: string): Promise<stri
     let parcial = ''
     let completa = false
     for await (const e of fluxo) {
-      if (e.type === 'response.output_text.delta') p.aoReceber?.((parcial += e.delta))
+      if (e.type === 'response.output_text.delta') { parcial += e.delta; p.aoReceber?.(parcial) }
       else if (e.type === 'response.refusal.delta') throw new ErroIA(RECUSA)
       else if (e.type === 'response.completed') completa = true
       else if (e.type === 'response.failed') throw (plano && erroDoPlano(undefined, e.response.error?.code)) || new ErroIA(CORTADA)
@@ -89,11 +92,13 @@ async function comOpenAI(c: Conexao, p: Pedido, recusado?: string): Promise<stri
     if (!(e instanceof OpenAI.APIError)) throw e
     if (plano) {
       if (e.status === 401 && !recusado) return comOpenAI(c, p, acesso)
-      if (e.code === 'subscription_sharing_unsupported_capability') {
-        const falta = e.param?.startsWith('reasoning') ? 'esforco' : 'formato'
+      if (e.status === 400) {
+        const falta = e.param?.startsWith('reasoning') || semSuporte.has('formato') ? 'esforco' : 'formato'
         if (!semSuporte.has(falta)) { semSuporte.add(falta); return comOpenAI(c, p, recusado) }
+        semSuporte.clear()
+        throw new ErroIA(`A OpenAI não aceitou o pedido. Troque de modelo em Configurações ou tente de novo. (resposta: ${e.message.slice(0, 160)})`)
       }
-      const doPlano = erroDoPlano(e.status, e.code)
+      const doPlano = erroDoPlano(e.status, e.code, (e.error as { detail?: string } | undefined)?.detail)
       if (doPlano) throw doPlano
     }
     throw traduzir(e.status, c)
@@ -118,7 +123,7 @@ export async function testarChave(c: Conexao): Promise<void> {
     catch (e) { throw e instanceof Anthropic.APIError ? traduzir(e.status, c) : e }
   } else {
     const { default: OpenAI } = await import('openai')
-    try { await new OpenAI({ apiKey: c.chave, dangerouslyAllowBrowser: true, maxRetries: 0 }).models.list() }
+    try { await new OpenAI({ apiKey: c.chave, ...rede(), maxRetries: 0 }).models.list() }
     catch (e) { throw e instanceof OpenAI.APIError ? traduzir(e.status, c) : e }
   }
 }
@@ -126,7 +131,7 @@ export async function testarChave(c: Conexao): Promise<void> {
 /** Pinta o retrato com a conta OpenAI. O Claude não gera imagens. */
 export async function pintarRetrato(c: Conexao, quem: string): Promise<string> {
   const { default: OpenAI } = await import('openai')
-  const cliente = new OpenAI({ apiKey: c.chave, dangerouslyAllowBrowser: true })
+  const cliente = new OpenAI({ apiKey: chaveDePintura(c) ?? '', ...rede() })
   try {
     const r = await cliente.images.generate({
       model: 'gpt-image-2.6-flare', size: '1024x1024', quality: 'medium', output_format: 'webp', output_compression: 85,
@@ -136,7 +141,7 @@ export async function pintarRetrato(c: Conexao, quem: string): Promise<string> {
     if (!b64) throw new ErroIA('Nenhuma imagem voltou. Tente de novo.')
     return `data:image/webp;base64,${b64}`
   } catch (e) {
-    if (e instanceof OpenAI.APIError) throw traduzir(e.status, c)
+    if (e instanceof OpenAI.APIError) throw traduzir(e.status, { ...c, provedor: 'openai' })
     throw e
   }
 }
