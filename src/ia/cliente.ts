@@ -1,6 +1,7 @@
 import { buscarPeloApp, ponte } from '../app/ponte'
 import { acessoChatGPT, erroDoPlano } from './chatgpt'
 import { type Conexao, ErroIA, chaveDePintura } from './conexao'
+import { pedidoDeRetrato } from './retrato'
 
 /** No aplicativo, tudo o que vai para a OpenAI sai por ele. No site, sai do navegador. */
 const rede = () => ({ dangerouslyAllowBrowser: true, ...(ponte && { fetch: buscarPeloApp(ponte) }) })
@@ -128,15 +129,15 @@ export async function testarChave(c: Conexao): Promise<void> {
   }
 }
 
-/** Pinta o retrato com a conta OpenAI. O Claude não gera imagens. */
-export async function pintarRetrato(c: Conexao, quem: string): Promise<string> {
+/** Pinta com a chave da OpenAI. A imagem de estilo vai junto para todo retrato sair com a mesma mão. */
+export async function pintarRetrato(c: Conexao, quem: string, mudanca: string, animal: boolean, estilo: string, atual?: string): Promise<string> {
   const { default: OpenAI } = await import('openai')
   const cliente = new OpenAI({ apiKey: chaveDePintura(c) ?? '', ...rede() })
+  const comum = { model: 'gpt-image-2.6-flare', size: '1024x1024', quality: 'medium', background: 'transparent', output_format: 'webp', output_compression: 90 } as const
   try {
-    const r = await cliente.images.generate({
-      model: 'gpt-image-2.6-flare', size: '1024x1024', quality: 'medium', output_format: 'webp', output_compression: 85,
-      prompt: `Bust portrait of an original character for a high fantasy tabletop RPG, in the style of a hand-inked fantasy comic book. Confident black ink contour lines with varied weight, short parallel hatching in the shadows, flat muted earthy colors with one hard-edged shadow tone per material, heavy-lidded serious eyes, visible paper grain over the whole image. Background is a loosely painted, blurry overcast or dusk sky, with no scenery. Tight framing: the head fills most of the image, a little of the shoulders and clothing shows, nearly frontal view, neutral stern expression, light from the left. No painterly blending, no gradients on the figure, no glow, no 3D look, no text, no frame, no logo, not resembling any existing character or real person. Character description (in Portuguese): ${quem}`,
-    })
+    const r = await cliente.images.edit({ ...comum, images: [estilo, ...(atual ? [atual] : [])].map((image_url) => ({ image_url })), prompt: pedidoDeRetrato(quem, mudanca, animal, atual ? 'estilo e retrato' : 'estilo') })
+      // Sem a referência ainda dá para pintar: o estilo também está descrito no pedido.
+      .catch((e) => { if (e instanceof OpenAI.APIError && e.status === 400) return cliente.images.generate({ ...comum, prompt: pedidoDeRetrato(quem, mudanca, animal) }); throw e })
     const b64 = r.data?.[0]?.b64_json
     if (!b64) throw new ErroIA('Nenhuma imagem voltou. Tente de novo.')
     return `data:image/webp;base64,${b64}`

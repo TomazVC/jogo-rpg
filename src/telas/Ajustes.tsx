@@ -156,7 +156,7 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
           <p className="ajuda centro">Os retratos são pintados com a sua chave de imagens, cobrada por uso.</p>
           <div className="acoes"><button className="botao" onClick={() => mudarConexao({ ...conexao, chaveImagem: undefined })}>Remover chave de imagens</button></div>
         </> : <>
-          <p className="ajuda centro">{conexao.conta ? 'O plano do ChatGPT não gera imagens em aplicativos' : 'O Claude não gera imagens'}, então sua IA desenha os retratos. Se quiser retratos pintados, junte uma chave de API da OpenAI só para isso, cobrada por uso.</p>
+          <p className="ajuda centro">{conexao.conta ? 'O plano do ChatGPT não pinta dentro de outros aplicativos' : 'O Claude não gera imagens'}. No botão Criar retrato, o jogo monta o pedido no estilo certo para você colar no ChatGPT e trazer a imagem. Para pintar sem sair do jogo, junte uma chave de API da OpenAI só para isso, cobrada por uso.</p>
           <form onSubmit={(e) => { e.preventDefault(); void guardarChaveImagem() }}>
             <div className="campo"><label htmlFor="chave-imagem">Chave de imagens da OpenAI (opcional)</label><input id="chave-imagem" type="password" autoComplete="off" spellCheck={false} value={chaveImagem} onChange={(e) => setChaveImagem(e.target.value)} /></div>
             <div className="acoes"><button className="botao" disabled={!chaveImagem.trim() || ocupado}>Ligar pintura</button></div>

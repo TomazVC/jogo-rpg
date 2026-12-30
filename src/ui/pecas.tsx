@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { ponte } from '../app/ponte'
 import { contarPalavras } from '../motor/regras'
+import { soltarDoFundo } from './recorte'
 
 export const LIMITE = 250
 
@@ -64,18 +65,27 @@ export async function lerArquivo(tipos: string): Promise<File | null> {
   })
 }
 
-/** Reduz a imagem para o retrato caber bem na campanha e no arquivo exportado. */
+/** Reduz a imagem para caber na campanha e solta o busto quando o fundo é liso ou transparente. */
 export async function reduzirImagem(origem: Blob | string): Promise<string> {
   const url = typeof origem === 'string' ? origem : URL.createObjectURL(origem)
   try {
     const img = new Image()
     img.src = url
     await img.decode()
-    const lado = Math.min(img.naturalWidth, img.naturalHeight), alvo = Math.min(640, lado)
+    const k = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k)
     const cv = document.createElement('canvas')
-    cv.width = cv.height = alvo
-    cv.getContext('2d')!.drawImage(img, (img.naturalWidth - lado) / 2, (img.naturalHeight - lado) / 3, lado, lado, 0, 0, alvo, alvo)
-    return cv.toDataURL('image/webp', 0.85)
+    cv.width = w; cv.height = h
+    const ctx = cv.getContext('2d', { willReadFrequently: true })!
+    ctx.drawImage(img, 0, 0, w, h)
+    const dados = ctx.getImageData(0, 0, w, h)
+    const caixa = soltarDoFundo(dados.data, w, h)
+    // Fundo pintado: fica o quadrado de cima, onde está o rosto.
+    const lado = Math.min(w, h), r = caixa ?? { x: (w - lado) / 2, y: (h - lado) / 3, w: lado, h: lado }
+    if (caixa) ctx.putImageData(dados, 0, 0)
+    const fim = document.createElement('canvas'), f = Math.min(1, 720 / Math.max(r.w, r.h))
+    fim.width = Math.round(r.w * f); fim.height = Math.round(r.h * f)
+    fim.getContext('2d')!.drawImage(cv, r.x, r.y, r.w, r.h, 0, 0, fim.width, fim.height)
+    return fim.toDataURL('image/webp', 0.86)
   } finally { if (typeof origem !== 'string') URL.revokeObjectURL(url) }
 }
 

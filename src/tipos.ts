@@ -52,6 +52,8 @@ export interface Companheiro {
   pvMax: number
   tracos: Tracos
   retrato?: string
+  /** De 1, hostil, a 5, leal. */
+  laco?: number
 }
 
 export interface Personagem {
@@ -81,7 +83,7 @@ export interface Opcao {
 }
 
 export interface Missao { titulo: string; objetivo: string; situacao: 'ativa' | 'concluida' | 'falhou' }
-export interface Pessoa { nome: string; descricao: string; fala: string; relacao: string; situacao: 'vivo' | 'morto' | 'sumido'; lugar: string; retrato?: string }
+export interface Pessoa { nome: string; descricao: string; fala: string; relacao: string; situacao: 'vivo' | 'morto' | 'sumido'; lugar: string; retrato?: string; /** De 1, hostil, a 5, leal. */ laco?: number }
 export interface Lugar { nome: string; descricao: string; x: number; y: number; ligacoes: string[] }
 
 /** O que o mestre sabe do mundo a cada cena. O jogo guarda, a IA só propõe mudanças. */
@@ -180,7 +182,7 @@ export interface Turno {
   ouro: number
   itens_ganhos: Nomeado[]
   itens_perdidos: string[]
-  companheiros: { nome: string; pv: number }[]
+  companheiros: { nome: string; pv: number; laco?: number }[]
   memorias: string[]
   capitulo_concluido: boolean
   resumo_capitulo: string

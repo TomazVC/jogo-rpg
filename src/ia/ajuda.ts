@@ -1,8 +1,7 @@
 import type { Livro } from '../motor/livro'
 import { novoId } from '../motor/regras'
-import { finalizar } from '../ui/Retrato'
-import { campoParcial, gerar, pintarRetrato } from './cliente'
-import { type Conexao, ErroIA, chaveDePintura } from './conexao'
+import { campoParcial, gerar } from './cliente'
+import { type Conexao, ErroIA } from './conexao'
 import { lista, objeto, s } from './mestre'
 
 const TEXTO = objeto({ texto: s })
@@ -53,42 +52,6 @@ export async function criarAventura(con: Conexao, ideia: string): Promise<Livro>
       secoes: ([['Objetivo', c.objetivo], ['Cenas', c.cenas], ['Personagens', c.personagens], ['Segredos', c.segredos], ['Desfecho', c.desfecho]] as [string, string][]).map(secao(c.titulo)),
     })),
   }
-}
-
-const PROIBIDOS = 'script,foreignObject,image,use,a,style,animate,set,animateTransform,animateMotion,iframe'
-
-/** Só formas e cores chegam à tela: o desenho é limpo e depois vira uma imagem comum. */
-export function limparSvg(texto: string): string {
-  const bruto = /<svg[\s\S]*<\/svg>/i.exec(texto)?.[0]
-  const doc = new DOMParser().parseFromString(bruto ?? '', 'image/svg+xml')
-  const svg = doc.documentElement
-  if (!bruto || svg.nodeName !== 'svg' || doc.querySelector('parsererror')) throw new ErroIA('O desenho veio incompleto. Tente de novo.')
-  svg.querySelectorAll(PROIBIDOS).forEach((e) => e.remove())
-  for (const e of [svg, ...svg.querySelectorAll('*')]) for (const { name, value } of [...e.attributes]) {
-    if (/^on/i.test(name) || /href$/i.test(name) || /url\(\s*['"]?(?!#)/i.test(value)) e.removeAttribute(name)
-  }
-  return svg.innerHTML
-}
-
-/** Pinta com a chave de imagens, se houver. Senão, a própria IA do mestre adapta o desenho do jogo. */
-export async function criarRetrato(con: Conexao, quem: string, pedido: string, nome: string, base: string): Promise<Blob | string> {
-  const alvo = `${quem}${pedido.trim() ? `\nPedido para o retrato: ${pedido.trim()}` : ''}`
-  if (chaveDePintura(con)) return pintarRetrato(con, alvo)
-  const r = await gerar<{ svg: string }>(con, {
-    sistema: `Você é ilustrador de quadrinhos de fantasia e desenha retratos em SVG. Você recebe um desenho pronto, com a anatomia e o acabamento certos, e o transforma no personagem descrito.
-Como adaptar
-- Entregue um único <svg viewBox="0 0 400 440" xmlns="http://www.w3.org/2000/svg"> completo, com 60 a 140 formas.
-- Mantenha a posição e o tamanho do rosto e o alinhamento dos olhos. Redesenhe o que a descrição pede: corte e volume do cabelo, barba, formato do rosto, nariz, idade, expressão, marcas, roupa, joias e objetos usados na cabeça ou no pescoço. O resultado precisa ser reconhecível como esta pessoa, e não uma cópia do desenho recebido.
-- Quem está na frente vem depois no arquivo: cabelo de trás, pescoço, roupa, orelhas, rosto, olhos, nariz e boca, barba, cabelo da frente, acessórios.
-Estilo, igual ao do desenho recebido
-- Contorno a nanquim (#1d1518) em todas as formas, com 3 a 4 de espessura por fora e 1.5 a 2.5 nos detalhes, pontas redondas.
-- Cores chapadas e terrosas, cada material com um tom de luz e um de sombra em borda dura. A luz vem da esquerda. Sem degradê, sem brilho e sem desfoque.
-- Hachuras curtas e paralelas nas sombras do rosto, do pescoço e da roupa. Cabelo e barba em mechas com linhas internas. Pálpebras marcadas e olhar sério.
-- Não desenhe fundo: o jogo coloca o céu e o granulado do papel.
-Se for um animal, desenhe o animal. Personagem original, sem texto, moldura, logotipo, script, imagem externa nem fonte.`,
-    usuario: `Personagem:\n${alvo}\n\nDesenho para adaptar:\n${base}`, nome: 'retrato', esquema: objeto({ svg: s }), esforco: 'medium',
-  })
-  return new Blob([finalizar(limparSvg(r.svg ?? ''), nome)], { type: 'image/svg+xml' })
 }
 
 /** Um pedido mínimo, para confirmar que a conta conversa mesmo com o mestre. */

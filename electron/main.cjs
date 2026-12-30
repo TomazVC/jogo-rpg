@@ -39,7 +39,7 @@ const gravar = (nome, valor) => {
 /* Login: escuta só em 127.0.0.1 e só enquanto o login está aberto. */
 let escuta = null
 const cancelar = () => { escuta?.fim(new Error('Login cancelado.')) }
-const RESPOSTA = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Vigésima</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#0f1c26;color:#f3e9d8;font:20px sans-serif"><h1>Pronto</h1><p>Pode fechar esta aba e voltar ao jogo.</p></body></html>'
+const RESPOSTA = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Vigésima</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#303455;color:#f5e6d2;font:20px sans-serif"><h1>Pronto</h1><p>Pode fechar esta aba e voltar ao jogo.</p></body></html>'
 async function escutar() {
   cancelar()
   let resolver, rejeitar
@@ -176,7 +176,7 @@ for (const [canal, f] of Object.entries({ guardarCopia, abrirCopias, ler, gravar
 const abrirFora = (url) => { if (url.startsWith('https://')) void shell.openExternal(url) }
 function abrirJanela() {
   janela = new BrowserWindow({
-    width: 1100, height: 820, minWidth: 360, minHeight: 560, backgroundColor: '#0f1c26', title: 'Vigésima',
+    width: 1100, height: 820, minWidth: 360, minHeight: 560, backgroundColor: '#f5e6d2', title: 'Vigésima',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   })
   janela.webContents.setWindowOpenHandler(({ url }) => { abrirFora(url); return { action: 'deny' } })

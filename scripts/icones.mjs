@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
 const logo = await readFile('public/logo.svg')
-const FUNDO = '#0f1c26'
+const FUNDO = '#303455'
 const desenhar = (lado, ocupa, fundo = { r: 0, g: 0, b: 0, alpha: 0 }) => {
   const dentro = Math.round(lado * ocupa), borda = Math.floor((lado - dentro) / 2)
   return sharp(logo, { density: 1200 }).resize(dentro, dentro).extend({ top: borda, left: borda, bottom: lado - dentro - borda, right: lado - dentro - borda, background: fundo }).flatten(fundo.alpha === 0 ? false : { background: fundo }).png()

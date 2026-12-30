@@ -78,7 +78,7 @@ final class Escuta {
 
     private static void responder(Socket s, boolean certo) throws IOException {
         String corpo = certo
-            ? "<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Vigésima</title><body style=\"margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#0f1c26;color:#f3e9d8;font:20px sans-serif\"><h1>Pronto</h1><p><a style=\"display:inline-block;padding:14px 28px;border-radius:8px;background:#f0a64b;color:#2a1016;font-weight:bold;text-decoration:none\" href=\"intent://voltar#Intent;scheme=vigesima;package=io.github.tomazvc.vigesima;end\">Voltar ao jogo</a></p></body></html>"
+            ? "<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Vigésima</title><body style=\"margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#303455;color:#f5e6d2;font:20px sans-serif\"><h1>Pronto</h1><p><a style=\"display:inline-block;padding:14px 28px;border-radius:8px;background:#bc482d;color:#fff8ea;font-weight:bold;text-decoration:none\" href=\"intent://voltar#Intent;scheme=vigesima;package=io.github.tomazvc.vigesima;end\">Voltar ao jogo</a></p></body></html>"
             : "";
         byte[] bytes = corpo.getBytes(StandardCharsets.UTF_8);
         String cabecalho = "HTTP/1.1 " + (certo ? "200 OK" : "404 Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + bytes.length + "\r\nConnection: close\r\n\r\n";

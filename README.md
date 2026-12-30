@@ -28,7 +28,7 @@ O que é feito não se desfaz: não há como voltar uma jogada.
 
 ## Durante o jogo
 
-**Diário** mostra missões, pessoas e a história até aqui, e **Mapa** se desenha com os lugares visitados. Ao voltar depois de um tempo, o jogo relembra as últimas cenas. Em **Leitura e som** ficam o tamanho da letra, a velocidade do texto, a voz que lê a narração (a do próprio aparelho) e os sons do dado e do ambiente.
+A conversa fica só com a leitura, os rostos de quem fala, as opções e o dado. Toque em **Ficha** para abrir as telas ilustradas: atributos e habilidades, **Mochila**, **Grupo** (companheiros e pessoas conhecidas, com o laço de cada um), **Missões**, **Capítulos** e **Mapa**, que se desenha com os lugares visitados. As cores mudam entre dia e noite. Ao voltar depois de um tempo, o jogo relembra as últimas cenas. Em **Leitura e som** ficam o tamanho da letra, a velocidade do texto, a voz que lê a narração (a do próprio aparelho) e os sons do dado e do ambiente.
 
 ## Aventuras
 
@@ -55,11 +55,16 @@ Tudo fica em **Configurações** e é opcional: sem IA, a aventura incluída fun
 - **Entrar com o ChatGPT** (aplicativos): usa o limite do seu plano Plus ou Pro, sem chave. Segue o [guia da OpenAI para aplicativos abertos que rodam no aparelho](https://developers.openai.com/siwc/token-sharing-open-source). Em sites hospedados, a OpenAI só libera isso com aprovação prévia, por isso o botão não existe no site.
 - **Chave de API** do [Claude](https://platform.claude.com/settings/keys) ou da [OpenAI](https://platform.openai.com/api-keys): cobrada por uso. A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) usar a assinatura do Claude em outros aplicativos.
 
-A conexão vai direto do seu aparelho para o serviço escolhido, sem servidor no meio. No site, a chave fica no navegador. Nos aplicativos, chave e login ficam cifrados pelo sistema (DPAPI no Windows, Keystore no Android). Nos retratos, a IA conectada adapta o desenho do jogo, em traço de quadrinho a nanquim, à descrição do personagem. Para pintura, use uma chave da OpenAI: a mesma do mestre ou uma só para imagens, em **Configurações**. Nem o plano do ChatGPT nem o Claude geram imagens em outros aplicativos. Você também pode enviar a sua.
+A conexão vai direto do seu aparelho para o serviço escolhido, sem servidor no meio. No site, a chave fica no navegador. Nos aplicativos, chave e login ficam cifrados pelo sistema (DPAPI no Windows, Keystore no Android).
+
+Os retratos seguem o guia de arte do jogo, "Painterly Storybook Fantasy", que fica inteiro em `src/ia/retrato.ts` e entra em todo pedido de imagem. Quando a descrição combina com um rosto da coleção, ele aparece sozinho, sem repetir na mesma campanha. Para os outros, use **Criar retrato**:
+
+- Com uma chave da OpenAI (a mesma do mestre ou uma só para imagens, em **Configurações**), o jogo pinta na hora, com a arte do jogo como referência.
+- Sem chave, ele copia o pedido pronto e abre o ChatGPT. Traga a imagem de volta colando ou escolhendo o arquivo, e o jogo tira o fundo liso. Nem o plano do ChatGPT nem o Claude geram imagens em outros aplicativos.
 
 ## Seus dados
 
-Campanhas, retratos e livros ficam no navegador ou no aplicativo (IndexedDB). Site, computador e celular não se falam: leve uma campanha de um para outro em **Diário**, **História**, com enviar ou exportar, e use **Importar campanha** do outro lado. Se ela já existir lá, avança até a jogada mais recente e nunca volta atrás. Os aplicativos gravam sozinhos uma cópia por campanha em `Documentos/Vigesima`, a cada jogada. No Android 8 e 9, ela fica na pasta do próprio jogo. O site não consegue fazer isso, então exporte de vez em quando. Cada jogada é salva na hora, e a campanha continua de onde parou mesmo se o jogo fechar durante uma narração. O arquivo exportado não leva a chave nem o texto dos livros importados.
+Campanhas, retratos e livros ficam no navegador ou no aplicativo (IndexedDB). Site, computador e celular não se falam: leve uma campanha de um para outro em **Ficha**, **Capítulos**, com enviar ou exportar, e use **Importar** do outro lado. Se ela já existir lá, avança até a jogada mais recente e nunca volta atrás. Os aplicativos gravam sozinhos uma cópia por campanha em `Documentos/Vigesima`, a cada jogada. No Android 8 e 9, ela fica na pasta do próprio jogo. O site não consegue fazer isso, então exporte de vez em quando. Cada jogada é salva na hora, e a campanha continua de onde parou mesmo se o jogo fechar durante uma narração. O arquivo exportado não leva a chave nem o texto dos livros importados.
 
 ## Rodar
 
@@ -92,7 +97,8 @@ Importe este repositório em [vercel.com/new](https://vercel.com/new) e clique e
 | `src/motor` | Regras, combate, diário, revisão, leitura de livros, salvamento e testes |
 | `src/ia` | Conexão com Claude e OpenAI e instruções do mestre |
 | `src/dados` | Classes e a aventura original |
-| `src/telas`, `src/ui` | Telas, dado 3D e retratos |
+| `src/telas`, `src/ui` | Telas, dado 3D e retratos. Os rostos e itens da coleção ficam em `src/ui/elenco.ts` |
+| `src/arte` | Ilustrações e ícones |
 | `src/app` | Ponte entre o jogo e os aplicativos |
 | `electron`, `android` | Aplicativos de Windows e Android |
 
@@ -100,4 +106,4 @@ Importe este repositório em [vercel.com/new](https://vercel.com/new) e clique e
 
 Código e aventura original sob a [licença MIT](LICENSE).
 
-Este jogo usa termos do System Reference Document 5.2 ("SRD 5.2"), da Wizards of the Coast LLC, disponível em https://www.dndbeyond.com/srd sob a licença [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Projeto de fã, sem vínculo com a Wizards of the Coast. Fontes: Grenze Gotisch, Alegreya e Alegreya Sans (SIL OFL).
+Este jogo usa termos do System Reference Document 5.2 ("SRD 5.2"), da Wizards of the Coast LLC, disponível em https://www.dndbeyond.com/srd sob a licença [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Projeto de fã, sem vínculo com a Wizards of the Coast. Fontes: Cinzel e Source Sans 3 (SIL OFL).

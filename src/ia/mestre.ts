@@ -25,9 +25,9 @@ const opcao = objeto(teste)
 const TURNO = objeto({
   lugar: s, itens_usados: lista(s), narracao: s, falas: lista(objeto({ quem: s, inicio: s })), resumo: s,
   opcoes: lista(opcao), pv: n, ouro: n, itens_ganhos: lista(nomeado), itens_perdidos: lista(s),
-  companheiros: lista(objeto({ nome: s, pv: n })), inimigos: lista(objeto({ nome: s, forca: enumera(FORCAS), quantidade: n })),
+  companheiros: lista(objeto({ nome: s, pv: n, laco: n })), inimigos: lista(objeto({ nome: s, forca: enumera(FORCAS), quantidade: n })),
   missoes: lista(objeto({ titulo: s, objetivo: s, situacao: enumera(['ativa', 'concluida', 'falhou']), plano: n })),
-  pessoas: lista(objeto({ nome: s, descricao: s, fala: s, relacao: s, situacao: enumera(['vivo', 'morto', 'sumido']), lugar: s })),
+  pessoas: lista(objeto({ nome: s, descricao: s, fala: s, relacao: s, situacao: enumera(['vivo', 'morto', 'sumido']), lugar: s, laco: n })),
   lugar_descricao: s, direcao: enumera(['norte', 'sul', 'leste', 'oeste', 'nordeste', 'noroeste', 'sudeste', 'sudoeste', '']), momento: s, ambiente: enumera(AMBIENTES),
   memorias: lista(s), capitulo_concluido: { type: 'boolean' }, resumo_capitulo: s, busca: lista(s), secoes: lista(s),
 })
@@ -49,13 +49,13 @@ Como preencher os campos
 - opcoes: exatamente 3 ações diferentes entre si, em até 12 palavras cada, com atributos variados. cd entre 8 (fácil) e 20 (heroico), quase sempre de 10 a 15. pericia combina com o atributo ou é null. busca: 2 a 4 termos para achar no material de referência o que essa ação envolve.
 - inimigos: preencha só quando uma luta começa nesta cena, com nome, forca (fraco, comum, forte ou chefe) e quantidade. O jogo calcula iniciativa, golpes e vida. Narre só a ameaça, sem resolver a luta. Fora disso, vazio. Prefira 1 a 3 inimigos.
 - missoes: só as que surgiram, avançaram ou terminaram nesta cena. Use o título exato do diário para as que já existem. plano é o número da missão do capítulo que ela cumpre, ou 0.
-- pessoas: quem apareceu ou mudou nesta cena, menos o jogador e quem viaja com ele. descricao traz a aparência. fala é o jeito de falar. relacao é como ela vê o jogador agora. Quem morre fica morto.
+- pessoas: quem apareceu ou mudou nesta cena, menos o jogador e quem viaja com ele. descricao traz a aparência. fala é o jeito de falar. relacao é como ela vê o jogador agora. laco resume isso de 1 a 5: 1 hostil, 2 desconfiada, 3 neutra, 4 amiga, 5 leal. Muda aos poucos, por algo que aconteceu na cena. Quem morre fica morto.
 - lugar_descricao e direcao: só quando o lugar for novo. direcao é o rumo a partir do lugar anterior, ou vazio.
 - momento: dia e hora na história, como "segundo dia, noite".
 - ambiente: o som de fundo que combina com o lugar.
 - pv: mudança na vida do personagem nesta cena (negativo para dano, positivo para cura, 0 se nada). Dano comum: 1 a 4 no nível 1, um pouco mais depois. Só há dano se a narração mostrar.
 - ouro, itens_ganhos, itens_perdidos: só o que a narração mostrou. Use o nome exato do item ao removê-lo.
-- companheiros: mudança de vida apenas de quem foi afetado.
+- companheiros: só quem foi afetado. pv é a mudança de vida, ou 0. laco é o laço atual com o jogador, de 1 a 5, ou 0 se não mudou.
 - memorias: até 2 pistas, promessas ou fatos novos que importam depois e não cabem nos outros campos. Vazio se não houver.
 - capitulo_concluido: true apenas quando o objetivo do capítulo se resolver. Nesse caso a narração fecha a cena e resumo_capitulo traz de 3 a 5 frases. Caso contrário, false e texto vazio.
 - busca: 3 a 6 termos da próxima cena (lugares, pessoas, criaturas).
@@ -123,7 +123,7 @@ function descreverDiario(c: Campanha, texto: string): string {
   const mortos = d.pessoas.filter((p) => p.situacao === 'morto'), t = normal(texto)
   const perto = d.pessoas.filter((p) => p.situacao !== 'morto' && (normal(p.lugar) === normal(d.lugar) || t.includes(chamado(p.nome))))
   const longe = d.pessoas.filter((p) => p.situacao !== 'morto' && !perto.includes(p))
-  if (perto.length) partes.push(`Pessoas desta cena:\n${perto.map((p) => `- ${p.nome}: ${p.descricao} Fala: ${p.fala || 'sem marca'}. Relação: ${p.relacao || 'neutra'}.${p.lugar ? ` Está em: ${p.lugar}.` : ''}${p.situacao === 'sumido' ? ' Paradeiro desconhecido.' : ''}`).join('\n')}`)
+  if (perto.length) partes.push(`Pessoas desta cena:\n${perto.map((p) => `- ${p.nome}: ${p.descricao} Fala: ${p.fala || 'sem marca'}. Relação: ${p.relacao || 'neutra'}${p.laco ? `, laço ${p.laco} de 5` : ''}.${p.lugar ? ` Está em: ${p.lugar}.` : ''}${p.situacao === 'sumido' ? ' Paradeiro desconhecido.' : ''}`).join('\n')}`)
   if (longe.length) partes.push(`Outras pessoas conhecidas: ${longe.map((p) => `${p.nome} (${[p.relacao, p.situacao === 'sumido' ? 'sumiu' : p.lugar].filter(Boolean).join(', ')})`).join('; ')}.`)
   if (mortos.length) partes.push(`MORTOS, não agem nem falam: ${mortos.map((p) => p.nome).join(', ')}.`)
   return `<diario>\n${partes.join('\n')}\n</diario>`
@@ -162,7 +162,7 @@ export function montarPedido(c: Campanha, livro: Livro | null, regras: Livro[]):
   if (passados.length) partes.push(`Capítulos anteriores:\n${passados.map((x) => `${x.n}. ${x.titulo}: ${x.resumo}`).join('\n')}`)
   partes.push(descreverDiario(c, `${acao?.texto ?? ''} ${anteriores.slice(-2).map((m) => m.texto).join(' ')}`))
   if (c.memorias.length) partes.push(`Fatos para lembrar:\n- ${c.memorias.join('\n- ')}`)
-  partes.push(`Estado: vida ${p.pv}/${p.pvMax}, nível ${p.nivel}, ${p.ouro} de ouro. Atributos: ${ATRIBUTOS.map((a) => `${a} ${comSinal(bonusDe(p, a, null))}`).join(', ')}.\nMochila: ${p.itens.map((i) => i.nome).join(', ') || 'vazia'}.${c.companheiros.length ? `\nGrupo: ${c.companheiros.map((x) => `${x.nome} ${x.pv}/${x.pvMax}`).join(', ')}.` : ''}`)
+  partes.push(`Estado: vida ${p.pv}/${p.pvMax}, nível ${p.nivel}, ${p.ouro} de ouro. Atributos: ${ATRIBUTOS.map((a) => `${a} ${comSinal(bonusDe(p, a, null))}`).join(', ')}.\nMochila: ${p.itens.map((i) => i.nome).join(', ') || 'vazia'}.${c.companheiros.length ? `\nGrupo: ${c.companheiros.map((x) => `${x.nome} ${x.pv}/${x.pvMax}, laço ${x.laco ?? 3} de 5`).join('; ')}.` : ''}`)
 
   if (c.combate) partes.push(`COMBATE em andamento, rodada ${c.combate.rodada}. Inimigos: ${c.combate.inimigos.map((x) => `${x.nome} ${x.pv > 0 ? `${x.pv}/${x.pvMax}` : 'derrotado'}`).join(', ')}. A luta não termina enquanto houver inimigo de pé, e ninguém muda de lugar. Uma das opcoes deve ser uma manobra criativa com o cenário.`)
 

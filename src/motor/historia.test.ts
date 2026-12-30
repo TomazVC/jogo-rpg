@@ -219,3 +219,11 @@ it('divide a narração em frases para a voz', () => {
   expect(emFrases(t).every((x) => x.length <= 230)).toBe(true)
   expect(emFrases('Sem ponto final')).toEqual(['Sem ponto final'])
 })
+
+it('o laço muda só quando o mestre diz, e fica entre 1 e 5', () => {
+  const p = { nome: 'Hlin', descricao: 'Anã grisalha', fala: '', relacao: 'desconfiada', situacao: 'vivo' as const, lugar: '' }
+  let c = aplicarTurno({ ...nova(), companheiros: [{ id: 'a', tipo: 'aventureiro', nome: 'Lio', descricao: '', pv: 9, pvMax: 9, tracos: tracosDeTexto(''), laco: 3 }] }, turno({ pessoas: [{ ...p, laco: 2 }], companheiros: [{ nome: 'Lio', pv: 0, laco: 4 }] }))
+  expect([c.diario.pessoas[0].laco, c.companheiros[0].laco]).toEqual([2, 4])
+  c = aplicarTurno(c, turno({ pessoas: [{ ...p, laco: 0 }], companheiros: [{ nome: 'Lio', pv: -1, laco: 9 }] }))
+  expect([c.diario.pessoas[0].laco, c.companheiros[0].laco, c.companheiros[0].pv]).toEqual([2, 4, 8])
+})

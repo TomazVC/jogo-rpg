@@ -43,9 +43,9 @@ export function Mapa({ d }: { d: Diario }) {
           {d.lugares.map((l) => (
             <g key={l.nome} className={`lugar${l === aqui ? ' aqui' : ''}${l === visto ? ' visto' : ''}`} role="button" tabIndex={0} aria-pressed={l === visto} aria-label={`${l.nome}${l === aqui ? ', você está aqui' : ''}`} onClick={() => setNome(l.nome)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setNome(l.nome) } }}>
               <circle className="toque" cx={l.x} cy={l.y} r={26} />
-              {l === aqui && <circle className="halo" cx={l.x} cy={l.y} r={17} />}
-              <circle className="ponto" cx={l.x} cy={l.y} r={9} />
-              <text x={l.x} y={l.y + 27}>{linhas(l.nome).map((t, i) => <tspan key={i} x={l.x} dy={i ? 15 : 0}>{t}</tspan>)}</text>
+              {l === aqui && <path className="halo" d={`M${l.x} ${l.y - 20}l20 20l-20 20l-20 -20Z`} />}
+              <path className="ponto" d={`M${l.x} ${l.y - 12}l12 12l-12 12l-12 -12Z`} />
+              <text x={l.x} y={l.y + (l === aqui ? 37 : 30)}>{linhas(l.nome).map((t, i) => <tspan key={i} x={l.x} dy={i ? 15 : 0}>{t}</tspan>)}</text>
             </g>
           ))}
         </svg>

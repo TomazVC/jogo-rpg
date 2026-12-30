@@ -1,5 +1,8 @@
 import type { Campanha, Diario, Lugar, Missao, Pessoa, Plano, Turno } from '../tipos'
 
+/** O laço vai de 1 a 5. Qualquer outro valor quer dizer que nada mudou. */
+export const lacoValido = (x: unknown) => (typeof x === 'number' && x >= 1 && x <= 5 ? Math.round(x) : undefined)
+
 export const diarioVazio = (): Diario => ({ lugar: '', momento: '', missoes: [], pessoas: [], lugares: [], avanco: 0 })
 
 export const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -65,6 +68,7 @@ export function anotar(c: Campanha, t: Turno): { diario: Diario; plano?: Plano; 
       ...a, nome: a && a.nome.length >= p.nome.trim().length ? a.nome : p.nome.trim().slice(0, 80),
       descricao: a?.descricao || (p.descricao ?? '').slice(0, 400), fala: a?.fala || (p.fala ?? '').slice(0, 200),
       relacao: (p.relacao || a?.relacao || '').slice(0, 200), lugar: (p.lugar || a?.lugar || '').slice(0, 120),
+      laco: lacoValido(p.laco) ?? a?.laco,
       situacao: a?.situacao === 'morto' || p.situacao === 'morto' ? 'morto' : p.situacao === 'sumido' ? 'sumido' : 'vivo',
     }
     if (a) pessoas[i] = nova

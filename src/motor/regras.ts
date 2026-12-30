@@ -1,7 +1,7 @@
 import type { Atributo, Atributos, Campanha, Mensagem, Opcao, Personagem, Rolagem, Turno } from '../tipos'
 import { AMBIENTES, ATRIBUTOS } from '../tipos'
 import { bonusAtaque, iniciarCombate, opcoesDeCombate } from './combate'
-import { anotar } from './diario'
+import { anotar, lacoValido } from './diario'
 
 export const NOME_ATRIBUTO: Record<Atributo, string> = {
   for: 'Força', des: 'Destreza', con: 'Constituição', int: 'Inteligência', sab: 'Sabedoria', car: 'Carisma',
@@ -122,7 +122,7 @@ export function aplicarTurno(c: Campanha, t: Turno): Campanha {
     const m = (t.companheiros ?? []).find((y) => y.nome?.toLowerCase() === x.nome.toLowerCase())
     const novo = m ? limitar(x.pv + (lutando ? Math.max(0, inteiro(m.pv)) : inteiro(m.pv)), 0, x.pvMax) : x.pv
     if (novo !== x.pv) avisos.push(`${x.nome}: ${comSinal(novo - x.pv)} de vida`)
-    return { ...x, pv: novo }
+    return { ...x, pv: novo, laco: lacoValido(m?.laco) ?? x.laco }
   })
 
   const caiu = pv === 0

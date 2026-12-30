@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Download, Play, Settings, Sparkles, Trash2, Upload } from 'lucide-react'
+import { Download, Trash2 } from 'lucide-react'
+import nuvens from '../arte/nuvens.webp'
 import type { Campanha } from '../tipos'
 import type { Conexao } from '../ia/conexao'
 import { modelosDe } from '../ia/conexao'
@@ -10,20 +11,20 @@ import { campanhas as loja, livros as lojaLivros } from '../motor/armazem'
 import { comparar, importar, importarAventura } from '../motor/arquivo'
 import { apagarCampanha } from '../motor/mesa'
 import { completarCampanha } from '../motor/tracos'
-import { capituloAtual, novoId, sortearD20 } from '../motor/regras'
-import { Dado, type Tom } from '../ui/Dado'
+import { capituloAtual, novoId } from '../motor/regras'
 import { AvisoVersao } from '../app/Atualizar'
-import { Retrato } from '../ui/Retrato'
+import { elencoDe } from '../ui/elenco'
+import { Icone } from '../ui/Icone'
+import { Arco, Busto } from '../ui/Retrato'
 import { Confirmar, lerArquivo, mensagemDe } from '../ui/pecas'
 
 const estado = (c: Campanha) => c.situacao === 'morto' ? 'Encerrada: o personagem caiu' : c.situacao === 'fim' ? 'Aventura concluída' : `Capítulo ${capituloAtual(c).n}: ${capituloAtual(c).titulo}`
+/** Quem viaja, com o herói no meio. */
+const trio = (c: Campanha) => { const e = elencoDe(c), [a, ...resto] = e.companheiros; return [...(a ? [a] : []), e.heroi, ...resto].slice(0, 3) }
 
 export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha[]; conexao: Conexao | null; recarregar: () => Promise<void> }) {
-  const [valor, setValor] = useState<number>()
-  const [tom, setTom] = useState<Tom>('neutro')
   const [apagar, setApagar] = useState<Campanha | null>(null)
   const [aviso, setAviso] = useState('')
-  const [rolando, setRolando] = useState(false)
 
   const atual = campanhas.find((c) => c.situacao !== 'fim' && c.situacao !== 'morto')
 
@@ -45,21 +46,20 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
   }
 
   return (
-    <main className="pagina inicio" data-clima={rolando ? undefined : tom}>
-      <button className="dado-heroi" aria-label="Rolar o dado" disabled={rolando} onClick={() => { setTom('neutro'); setRolando(true); setValor(undefined); setTimeout(() => setValor(sortearD20())) }}>
-        <Dado valor={valor} tom={tom} tamanho={220} aoParar={() => { setRolando(false); setTom(valor === 20 ? 'sucesso' : valor === 1 ? 'falha' : 'neutro') }} />
-      </button>
-      <h1 className="marca">Vigésima</h1>
-      <p className="lema">O jogo é o mestre. Você decide. O dado responde.</p>
+    <main className="inicio">
+      <img className="cena" src={nuvens} alt="" />
+      <div className="folha">
+      <header><h1 className="marca">Vigésima</h1><p className="lema">Você decide. O dado responde.</p></header>
 
       <AvisoVersao />
-      <div className="acoes coluna">
-        {atual && <button className="botao principal grande" onClick={() => ir(`campanha/${encodeURIComponent(atual.id)}`)}><Play size={18} /> Continuar campanha</button>}
-        <button className={atual ? 'botao' : 'botao principal grande'} onClick={() => ir('nova')}>Nova campanha</button>
-        <div className="acoes">
-          <button className="botao" onClick={importarArquivo}><Upload size={17} /> Importar campanha</button>
-          <button className="botao" onClick={() => ir('configuracoes')}>{conexao ? <><Settings size={17} /> Configurações</> : <><Sparkles size={17} /> Conectar minha IA</>}</button>
-        </div>
+      {atual && <button className="continuar" onClick={() => ir(`campanha/${encodeURIComponent(atual.id)}`)}>
+        <span className="linha"><span><strong>Continuar</strong><span>{atual.nome}, capítulo {capituloAtual(atual).n}</span></span><Icone nome="seta" /></span>
+        <span className="trio">{trio(atual).map((r) => <Busto key={r.nome} rosto={r} />)}</span>
+      </button>}
+      <button className="botao principal grande" onClick={() => ir('nova')}>Nova campanha</button>
+      <div className="dupla">
+        <button className="botao" onClick={importarArquivo}>Importar</button>
+        <button className="botao" onClick={() => ir('configuracoes')}>{conexao ? 'Configurações' : 'Conectar IA'}</button>
       </div>
       <p className="ajuda centro" role="status">{aviso || (conexao ? `Mestre: ${modelosDe(conexao).find((m) => m.id === conexao.modelo)?.nome}${conexao.conta ? ', no plano do ChatGPT' : ''}` : 'Conecte sua IA para ela narrar, criar aventuras, personagens e retratos. Sem ela, a aventura incluída segue um roteiro fixo.')}</p>
 
@@ -70,7 +70,7 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
             {campanhas.map((c) => (
               <li key={c.id} className="cartao-campanha">
                 <button className="abrir" onClick={() => ir(`campanha/${encodeURIComponent(c.id)}`)}>
-                  <Retrato tracos={c.personagem.tracos} imagem={c.personagem.retrato} nome={c.personagem.nome} />
+                  <Arco rosto={elencoDe(c).heroi} />
                   <span><strong>{c.nome}</strong><span>{c.personagem.nome}, {c.personagem.classe.nome} de nível {c.personagem.nivel}</span><span className="fraco">{estado(c)}</span></span>
                 </button>
                 <div className="lado">
@@ -82,6 +82,7 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
           </ul>
         </section>
       )}
+      </div>
       {apagar && <Confirmar titulo="Apagar campanha" texto={`"${apagar.nome}" e todos os capítulos jogados serão apagados deste ${lugar()}${ponte ? ', com a cópia de segurança' : ''}. Não dá para desfazer. Se quiser guardar, exporte antes.`} sim="Apagar campanha" aoNao={() => setApagar(null)}
         aoSim={async () => { await apagarCampanha(apagar.id); setApagar(null); await recarregar() }} />}
     </main>

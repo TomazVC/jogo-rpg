@@ -1,3 +1,4 @@
+import { lacoValido } from './diario'
 import type { Campanha, Capitulo, Classe, Combate, Companheiro, Diario, Fala, Mensagem, Nomeado, Personagem, Plano, Rolagem, Tracos } from '../tipos'
 import { AMBIENTES, ANIMAIS, ATRIBUTOS, BARBAS, CABELOS, CORES_CABELO, CORES_OLHOS, ESPECIES, FEICOES, FORCAS, IDADES, PELES, TRAJES } from '../tipos'
 import { opcoesDeCombate } from './combate'
@@ -80,7 +81,7 @@ function lerDiario(v: unknown): Diario {
   return {
     lugar: txt(o.lugar, 80), momento: txt(o.momento, 120), avanco: num(o.avanco, 0, 0, 1e5),
     missoes: lista(o.missoes, (x) => ({ titulo: txt(obj(x).titulo, 120), objetivo: txt(obj(x).objetivo, 400), situacao: um(obj(x).situacao, ['ativa', 'concluida', 'falhou'] as const, 'ativa') }), 80),
-    pessoas: lista(o.pessoas, (x) => { const p = obj(x); return { nome: txt(p.nome, 80), descricao: txt(p.descricao, 400), fala: txt(p.fala, 200), relacao: txt(p.relacao, 200), situacao: um(p.situacao, ['vivo', 'morto', 'sumido'] as const, 'vivo'), lugar: txt(p.lugar, 120), retrato: imagem(p.retrato) } }, 80),
+    pessoas: lista(o.pessoas, (x) => { const p = obj(x); return { nome: txt(p.nome, 80), descricao: txt(p.descricao, 400), fala: txt(p.fala, 200), relacao: txt(p.relacao, 200), situacao: um(p.situacao, ['vivo', 'morto', 'sumido'] as const, 'vivo'), lugar: txt(p.lugar, 120), retrato: imagem(p.retrato), laco: lacoValido(p.laco) } }, 80),
     lugares: lista(o.lugares, (x) => { const l = obj(x); return { nome: txt(l.nome, 80), descricao: txt(l.descricao, 240), x: num(l.x, 0, -1e5, 1e5), y: num(l.y, 0, -1e5, 1e5), ligacoes: lista(l.ligacoes, (y) => txt(y, 80), 80) } }, 80),
   }
 }
@@ -141,7 +142,7 @@ export function importar(json: string): Campanha {
     companheiros: lista(o.companheiros, (v): Companheiro => {
       const x = obj(v)
       const max = num(x.pvMax, 8, 1, 999)
-      return { id: novoId(), tipo: um(x.tipo, ['aventureiro', 'animal'] as const, 'aventureiro'), nome: txt(x.nome, 80), descricao: txt(x.descricao), pvMax: max, pv: num(x.pv, max, 0, max), tracos: lerTracos(x.tracos), retrato: imagem(x.retrato) }
+      return { id: novoId(), tipo: um(x.tipo, ['aventureiro', 'animal'] as const, 'aventureiro'), nome: txt(x.nome, 80), descricao: txt(x.descricao), pvMax: max, pv: num(x.pv, max, 0, max), tracos: lerTracos(x.tracos), retrato: imagem(x.retrato), laco: lacoValido(x.laco) }
     }, 3),
     capitulos,
     opcoes, combate, diario: lerDiario(o.diario), ambiente: um(o.ambiente, AMBIENTES, 'silencio'), secoes: lista(o.secoes, (x) => txt(x, 200), 4),

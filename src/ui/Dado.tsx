@@ -38,7 +38,7 @@ for (const f of FACES) {
 
 const frente = (n: number): M => { const f = FACES.find((x) => x.n === n)!; return [f.direita, f.cima, f.normal] }
 const LUZ = norma([-0.35, -0.75, 0.62])
-const TONS = { neutro: [[38, 20, 48], [240, 162, 78]], sucesso: [[12, 38, 48], [122, 214, 196]], falha: [[36, 8, 22], [214, 70, 74]] } as const
+const TONS = { neutro: [[51, 24, 42], [212, 106, 78]], sucesso: [[30, 48, 46], [128, 170, 124]], falha: [[36, 14, 28], [168, 52, 40]] } as const
 export type Tom = keyof typeof TONS
 
 function pintar(ctx: CanvasRenderingContext2D, lado: number, m: M, tom: Tom, escala: number) {
@@ -57,14 +57,14 @@ function pintar(ctx: CanvasRenderingContext2D, lado: number, m: M, tom: Tom, esc
     ctx.closePath()
     ctx.fillStyle = `rgb(${cor})`
     ctx.fill()
-    ctx.strokeStyle = `rgba(255,236,206,${0.16 + luz * 0.4})`
-    ctx.lineWidth = lado / 220
+    ctx.strokeStyle = `rgba(224,180,94,${0.55 + luz * 0.4})`
+    ctx.lineWidth = lado / 130
     ctx.lineJoin = 'round'
     ctx.stroke()
     const o = vezes(m, f.centro), u = vezes(m, f.cima), d = vezes(m, f.direita)
     ctx.setTransform(d[0], -d[1], -u[0], u[1], c + o[0] * r, c - o[1] * r)
     ctx.fillStyle = `rgba(255,242,220,${0.25 + 0.75 * normal[2] ** 3})`
-    ctx.font = `600 ${r * 0.34}px "Grenze Gotisch", serif`
+    ctx.font = `600 ${r * 0.32}px "Source Sans 3 Variable", sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(f.n === 6 || f.n === 9 ? `${f.n}.` : String(f.n), 0, r * 0.03)

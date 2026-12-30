@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BookOpen, Check, ImageUp, PawPrint, Sparkles, Upload, User, Users } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, PawPrint, Sparkles, Upload, User, Users } from 'lucide-react'
 import type { Classe, Rascunho } from '../tipos'
 import { ATRIBUTOS } from '../tipos'
 import type { Conexao } from '../ia/conexao'
@@ -14,10 +14,12 @@ import { type Livro, feitoPorIA } from '../motor/livro'
 import { SINO, criarCampanha } from '../motor/partida'
 import { NOME_ATRIBUTO, comSinal, contarPalavras, modificador, novoId } from '../motor/regras'
 import { tracosDeTexto } from '../motor/tracos'
-import { AjudaIA, RetratoIA } from '../ui/AjudaIA'
+import { AjudaIA } from '../ui/AjudaIA'
+import { type Rosto, caraDe } from '../ui/elenco'
 import { Logo } from '../ui/Logo'
-import { Retrato } from '../ui/Retrato'
-import { CampoLinha, CampoPalavras, Confirmar, LIMITE, lerArquivo, mensagemDe, reduzirImagem } from '../ui/pecas'
+import { Busto } from '../ui/Retrato'
+import { RetratoIA } from '../ui/RetratoIA'
+import { CampoLinha, CampoPalavras, Confirmar, LIMITE, mensagemDe } from '../ui/pecas'
 import { importarLivro } from './Ajustes'
 
 const PASSOS = ['Campanha', 'Aventura', 'Personagem', 'Companhia', 'Classe', 'Motivação']
@@ -109,10 +111,6 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
   const importarAventura = async () => {
     try { const l = await importarLivro('aventura', livros); if (l) { await recarregar(); mudar({ aventuraId: l.id }) } } catch (e) { setErro(mensagemDe(e)) }
   }
-  const enviarRetrato = async () => {
-    const f = await lerArquivo('image/png,image/jpeg,image/webp')
-    if (f) try { mudar({ retrato: await reduzirImagem(f) }) } catch { setErro('Não consegui abrir esta imagem. Use PNG, JPG ou WebP.') }
-  }
   const inventarAventura = async () => {
     setErro('')
     setOcupado('aventura')
@@ -130,6 +128,9 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
     <AjudaIA key={`${campo}${sem}`} conexao={conexao} campo={campo} valor={valor} contexto={contexto(sem) + extra} aoMudar={aoMudar} ocupado={!!ocupado} aoOcupar={(sim) => setOcupado(sim ? 'texto' : '')} />
 
   const sobre = (c: { nome: string; descricao: string }) => `\nQuem viaja junto agora é ${r.grupo === 'animal' ? 'um animal' : 'uma pessoa aventureira'}. Nome: ${c.nome || 'ainda sem'}. Descrição: ${c.descricao || 'ainda sem'}.`
+
+  const heroi: Rosto = { nome: r.personagemNome, imagem: r.retrato, cara: r.tracos ? caraDe(r.tracos) : undefined, animal: false, feicao: r.tracos?.feicao }
+  const rostoDe = (c: Rascunho['companheiros'][number]): Rosto => { const t = tracosDeTexto(c.descricao), animal = r.grupo === 'animal'; return { nome: c.nome, imagem: c.retrato, cara: caraDe(t, animal), animal, feicao: t.feicao } }
 
   const criada = r.classe && !CLASSES.some((c) => c.id === r.classe!.id) ? r.classe : null
   const TITULOS = ['Como se chama sua campanha?', 'Qual aventura você vai viver?', 'Quem é você?', 'Quem viaja com você?', 'Qual é a sua classe?', r.personagemNome || 'Seu personagem']
@@ -190,8 +191,7 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
           <fieldset key={c.id} className="bloco"><legend>{r.grupo === 'animal' ? 'Seu animal' : `Companheiro ${i + 1}`}</legend>
             <CampoLinha rotulo="Nome" valor={c.nome} max={40} aoMudar={(nome) => mudarComp(c.id, { nome })}>{ajudaIA('nomeCompanheiro', c.nome, c.id, (nome) => mudarComp(c.id, { nome }), sobre(c))}</CampoLinha>
             <CampoPalavras rotulo="Como é?" linhas={4} valor={c.descricao} exemplo={r.grupo === 'animal' ? 'Um lobo cinzento e velho, surdo de uma orelha…' : 'Um anão de barba longa que ri nas piores horas…'} aoMudar={(descricao) => mudarComp(c.id, { descricao })}>{ajudaIA('descricaoCompanheiro', c.descricao, c.id, (descricao) => mudarComp(c.id, { descricao }), sobre(c))}</CampoPalavras>
-            {c.descricao.trim() && <div className="moldura menor"><Retrato tracos={tracosDeTexto(c.descricao)} imagem={c.retrato} nome={c.nome || 'quem viaja com você'} animal={r.grupo === 'animal'} /></div>}
-            {c.descricao.trim() && <RetratoIA conexao={conexao} quem={`${r.grupo === 'animal' ? 'Animal' : 'Aventureiro'} ${c.nome}: ${c.descricao}`} nome={c.nome} tracos={tracosDeTexto(c.descricao)} animal={r.grupo === 'animal'} tem={!!c.retrato} aoCriar={(retrato) => mudarComp(c.id, { retrato })} ocupado={!!ocupado} aoOcupar={(sim) => setOcupado(sim ? 'retrato' : '')} />}
+            {c.descricao.trim() && <div className="com-retrato"><div className="palco menor"><Busto rosto={rostoDe(c)} /></div><RetratoIA conexao={conexao} quem={`${r.grupo === 'animal' ? 'Animal' : 'Aventureiro'} ${c.nome}: ${c.descricao}`} rosto={rostoDe(c)} ocupado={!!ocupado} aoCriar={(retrato) => mudarComp(c.id, { retrato })} /></div>}
             {r.companheiros.length > 1 && <button className="link" onClick={() => mudar({ companheiros: r.companheiros.filter((x) => x.id !== c.id) })}>Remover companheiro</button>}
           </fieldset>
         ))}
@@ -216,13 +216,8 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
       </>}
 
       {r.passo === 5 && r.tracos && <>
-        <div className={ocupado === 'retrato' ? 'moldura pintando' : 'moldura'}><Retrato tracos={r.tracos} imagem={r.retrato} nome={r.personagemNome} /></div>
-        <p className="centro fraco">{r.classe?.nome}</p>
-        <div className="acoes">
-          <button className="botao" onClick={enviarRetrato}><ImageUp size={17} /> Usar minha imagem</button>
-          {r.retrato && <button className="botao" onClick={() => mudar({ retrato: undefined })}>Voltar ao desenho</button>}
-        </div>
-        <RetratoIA conexao={conexao} quem={`${r.personagemNome}: ${r.descricao}\nClasse: ${r.classe?.nome}`} nome={r.personagemNome} tracos={r.tracos} tem={!!r.retrato} aoCriar={(retrato) => mudar({ retrato })} ocupado={!!ocupado} aoOcupar={(sim) => setOcupado(sim ? 'retrato' : '')} />
+        <div className="com-retrato"><div className="palco"><Busto rosto={heroi} /></div><p className="fraco">{r.classe?.nome}</p>
+          <RetratoIA conexao={conexao} quem={`${r.personagemNome}: ${r.descricao}\nClasse: ${r.classe?.nome}`} rosto={heroi} ocupado={!!ocupado} aoCriar={(retrato) => mudar({ retrato })} /></div>
         <CampoPalavras rotulo="O que te motiva e quais são seus objetivos?" ajuda="Em até 3 frases, conte por que você está nesta aventura ou o que a provocou." linhas={5} valor={r.motivacao} exemplo="Meu irmão veio para o norte e parou de escrever. Vou encontrá-lo, vivo ou não." aoMudar={(motivacao) => mudar({ motivacao })}>{ajudaIA('motivacao', r.motivacao, 'Motivação', (motivacao) => mudar({ motivacao }))}</CampoPalavras>
       </>}
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LETRAS, RITMOS, VOZES, mudarPreferencias, usePreferencias } from '../app/preferencias'
+import { LETRAS, RITMOS, TEMAS, VOZES, mudarPreferencias, usePreferencias } from '../app/preferencias'
 import { calar, ler, useFalando } from '../app/voz'
 import { mensagemDe } from './pecas'
 
@@ -16,6 +16,7 @@ export function Leitura() {
   const testar = () => { setErro(''); if (testando) calar(); else ler('teste', 'A porta range, e o frio entra antes de você.').catch((e) => setErro(mensagemDe(e))) }
   return (
     <div className="leitura">
+      <Escolha titulo="Cores" opcoes={TEMAS} valor={p.tema} mudar={(tema) => mudarPreferencias({ tema })} />
       <Escolha titulo="Tamanho da letra" opcoes={Object.keys(LETRAS) as (keyof typeof LETRAS)[]} valor={p.letra} mudar={(letra) => mudarPreferencias({ letra })} />
       <p className="amostra">A porta range, e o frio entra antes de você.</p>
       <Escolha titulo="Velocidade do texto" opcoes={Object.keys(RITMOS) as (keyof typeof RITMOS)[]} valor={p.ritmo} mudar={(ritmo) => mudarPreferencias({ ritmo })} />

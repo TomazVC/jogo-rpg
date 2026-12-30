@@ -1,1 +1,1 @@
-{ "name": "Vigésima", "short_name": "Vigésima", "lang": "pt-BR", "start_url": "/", "display": "standalone", "background_color": "#0f1c26", "theme_color": "#0f1c26", "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{ "name": "Vigésima", "short_name": "Vigésima", "lang": "pt-BR", "start_url": "/", "display": "standalone", "background_color": "#f5e6d2", "theme_color": "#f5e6d2", "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }] }

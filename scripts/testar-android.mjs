@@ -40,7 +40,7 @@ try {
   await ate('Nova campanha'); await espera(1500); foto('inicio'); ok('abre')
   await tocar('Nova campanha'); await ate('Continuar'); await espera(800); foto('criacao')
   sh('input keyevent BACK'); await ate('Nova campanha'); ok('voltar do Android')
-  await tocar('Conectar minha IA'); await tocar('OpenAI'); await ate('Continuar com o ChatGPT'); await espera(500); foto('configuracoes')
+  await tocar('Conectar IA'); await tocar('OpenAI'); await ate('Continuar com o ChatGPT'); await espera(500); foto('configuracoes')
   await tocar('Continuar com o ChatGPT'); await espera(12_000); foto('login')
   if (!/com\.android\.chrome/.test(sh('dumpsys activity activities | grep -i resumed'))) throw new Error('O navegador não abriu')
   ok('abre o login no navegador')

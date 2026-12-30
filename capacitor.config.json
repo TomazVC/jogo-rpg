@@ -2,6 +2,6 @@
   "appId": "io.github.tomazvc.vigesima",
   "appName": "Vigésima",
   "webDir": "dist",
-  "backgroundColor": "#0f1c26",
+  "backgroundColor": "#f5e6d2",
   "plugins": { "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" } }
 }

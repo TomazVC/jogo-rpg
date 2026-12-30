@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RITMOS, preferencias } from '../app/preferencias'
-import { Paragrafo, type Rosto, quemFala } from './Fala'
+import type { Rosto } from './elenco'
+import { Paragrafo, quemFala } from './Fala'
 
 /** Mostra a narração como se estivesse sendo escrita, acompanhando o que já chegou da IA. */
 export function Digitando({ texto, completo, rostos, aoTerminar }: { texto: string; completo: boolean; rostos: Rosto[]; aoTerminar: () => void }) {
