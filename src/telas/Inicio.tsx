@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import { Download, Settings, Trash2, Upload } from 'lucide-react'
+import type { Campanha } from '../tipos'
+import type { Conexao } from '../ia/conexao'
+import { MODELOS } from '../ia/conexao'
+import { ir } from '../App'
+import { campanhas as loja } from '../motor/armazem'
+import { exportar, importar } from '../motor/arquivo'
+import { capituloAtual, novoId, sortearD20 } from '../motor/regras'
+import { Dado, type Tom } from '../ui/Dado'
+import { Retrato } from '../ui/Retrato'
+import { Confirmar, lerArquivo, mensagemDe } from '../ui/pecas'
+
+export function baixar(c: Campanha) {
+  const url = URL.createObjectURL(new Blob([exportar(c)], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${c.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'campanha'}.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const estado = (c: Campanha) => c.situacao === 'morto' ? 'Encerrada: o personagem caiu' : c.situacao === 'fim' ? 'Aventura concluída' : `Capítulo ${capituloAtual(c).n}: ${capituloAtual(c).titulo}`
+
+export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha[]; conexao: Conexao | null; recarregar: () => Promise<void> }) {
+  const [valor, setValor] = useState<number>()
+  const [tom, setTom] = useState<Tom>('neutro')
+  const [apagar, setApagar] = useState<Campanha | null>(null)
+  const [aviso, setAviso] = useState('')
+  const [rolando, setRolando] = useState(false)
+
+  const importarArquivo = async () => {
+    const f = await lerArquivo('.json,application/json')
+    if (!f) return
+    try {
+      const c = importar(await f.text())
+      const repetida = campanhas.some((x) => x.id === c.id)
+      await loja.salvar(repetida ? { ...c, id: novoId(), nome: `${c.nome} (cópia)` } : c)
+      await recarregar()
+      setAviso(`Campanha "${c.nome}" importada.`)
+    } catch (e) { setAviso(mensagemDe(e)) }
+  }
+
+  return (
+    <main className="pagina inicio" data-clima={rolando ? undefined : tom}>
+      <button className="dado-heroi" aria-label="Rolar o dado" disabled={rolando} onClick={() => { setTom('neutro'); setRolando(true); setValor(undefined); setTimeout(() => setValor(sortearD20())) }}>
+        <Dado valor={valor} tom={tom} tamanho={220} aoParar={() => { setRolando(false); setTom(valor === 20 ? 'sucesso' : valor === 1 ? 'falha' : 'neutro') }} />
+      </button>
+      <h1 className="marca">Vigésima</h1>
+      <p className="lema">O jogo é o mestre. Você decide. O dado responde.</p>
+
+      <div className="acoes coluna">
+        <button className="botao principal grande" onClick={() => ir('nova')}>Nova campanha</button>
+        <div className="acoes">
+          <button className="botao" onClick={importarArquivo}><Upload size={17} /> Importar campanha</button>
+          <button className="botao" onClick={() => ir('configuracoes')}><Settings size={17} /> Configurações</button>
+        </div>
+      </div>
+      <p className="ajuda centro" role="status">{aviso || (conexao ? `Mestre: ${MODELOS[conexao.provedor].find((m) => m.id === conexao.modelo)?.nome}` : 'Sem IA conectada, você joga a aventura incluída com o mestre de bolso.')}</p>
+
+      {campanhas.length > 0 && (
+        <section className="lista" aria-labelledby="camp">
+          <h2 id="camp">Suas campanhas</h2>
+          <ul>
+            {campanhas.map((c) => (
+              <li key={c.id} className="cartao-campanha">
+                <button className="abrir" onClick={() => ir(`campanha/${encodeURIComponent(c.id)}`)}>
+                  <Retrato tracos={c.personagem.tracos} imagem={c.personagem.retrato} nome={c.personagem.nome} />
+                  <span><strong>{c.nome}</strong><span>{c.personagem.nome}, {c.personagem.classe.nome} de nível {c.personagem.nivel}</span><span className="fraco">{estado(c)}</span></span>
+                </button>
+                <div className="lado">
+                  <button className="icone" aria-label={`Exportar ${c.nome}`} title="Exportar" onClick={() => baixar(c)}><Download size={18} /></button>
+                  <button className="icone" aria-label={`Apagar ${c.nome}`} title="Apagar" onClick={() => setApagar(c)}><Trash2 size={18} /></button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {apagar && <Confirmar titulo="Apagar campanha" texto={`"${apagar.nome}" e todos os capítulos jogados serão apagados deste navegador. Não dá para desfazer. Se quiser guardar, exporte antes.`} sim="Apagar campanha" aoNao={() => setApagar(null)}
+        aoSim={async () => { await loja.apagar(apagar.id); setApagar(null); await recarregar() }} />}
+    </main>
+  )
+}

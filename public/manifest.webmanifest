@@ -1,0 +1,1 @@
+{ "name": "Vigésima", "short_name": "Vigésima", "lang": "pt-BR", "start_url": "/", "display": "standalone", "background_color": "#0f1c26", "theme_color": "#0f1c26", "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }] }

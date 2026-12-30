@@ -1,0 +1,9 @@
+node_modules
+dist
+.vercel
+.env*
+*.local
+# Livros e materiais de terceiros nunca entram no repositório público
+/*.md
+!/README.md
+/livros
