@@ -33,6 +33,25 @@ const loja = <T extends { id: string }>(nome: string) => ({
   apagar: (id: string) => tx(nome, 'readwrite', (s) => s.delete(id)),
 })
 
-export const campanhas = loja<Campanha>('campanhas')
+/** Outra janela do jogo já avançou esta campanha. */
+export class Conflito extends Error {}
+
+/** Confere e grava na mesma transação, para duas janelas não apagarem o progresso uma da outra. */
+async function salvarCampanha(c: Campanha): Promise<void> {
+  const db = await abrir()
+  await new Promise<void>((ok, erro) => {
+    const t = db.transaction('campanhas', 'readwrite')
+    const s = t.objectStore('campanhas')
+    let conflito = false
+    const r = s.get(c.id) as IDBRequest<Campanha | undefined>
+    r.onsuccess = () => {
+      if (r.result && (r.result.rev ?? 0) >= (c.rev ?? 0)) { conflito = true; t.abort() } else s.put(c)
+    }
+    t.oncomplete = () => ok()
+    t.onabort = t.onerror = () => erro(conflito ? new Conflito('Esta campanha avançou em outra janela. Volte ao início e abra de novo para continuar de lá.') : t.error)
+  })
+}
+
+export const campanhas = { ...loja<Campanha>('campanhas'), salvar: salvarCampanha }
 export const livros = loja<Livro>('livros')
 export const rascunhos = loja<Rascunho>('rascunhos')

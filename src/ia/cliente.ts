@@ -36,7 +36,7 @@ async function comClaude(c: Conexao, p: Pedido): Promise<string> {
   try {
     const fluxo = cliente.beta.messages.stream({
       model: c.modelo,
-      max_tokens: 16000,
+      max_tokens: 32000,
       system: [{ type: 'text', text: p.sistema, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: p.usuario }],
       output_config: { effort: p.esforco ?? 'low', format: { type: 'json_schema', schema: p.esquema } },
@@ -72,7 +72,7 @@ async function comOpenAI(c: Conexao, p: Pedido, recusado?: string): Promise<stri
       instructions: semFormato ? `${p.sistema}\n\nResponda somente com um objeto JSON válido, sem cercas de código, que siga este esquema:\n${JSON.stringify(p.esquema)}` : p.sistema,
       input: [{ role: 'user', content: p.usuario }],
       ...(!(plano && semSuporte.has('esforco')) && { reasoning: { effort: p.esforco ?? 'low' } }),
-      ...(!plano && { max_output_tokens: 16000 }),
+      ...(!plano && { max_output_tokens: 32000 }),
       store: false,
       stream: true,
       ...(!semFormato && { text: { format: { type: 'json_schema', name: p.nome, strict: true, schema: p.esquema } } }),
@@ -135,7 +135,7 @@ export async function pintarRetrato(c: Conexao, quem: string): Promise<string> {
   try {
     const r = await cliente.images.generate({
       model: 'gpt-image-2.6-flare', size: '1024x1024', quality: 'medium', output_format: 'webp', output_compression: 85,
-      prompt: `Bust portrait of an original character for a high fantasy tabletop RPG. Painterly oil illustration, rich brushwork, dramatic warm light from below like a hearth, dark plum and deep teal gradient background, head and shoulders centered, facing the viewer. No text, no frame, no logo, not resembling any existing character or real person. Character description (in Portuguese): ${quem}`,
+      prompt: `Bust portrait of an original character for a high fantasy tabletop RPG, in the style of a hand-inked fantasy comic book. Confident black ink contour lines with varied weight, short parallel hatching in the shadows, flat muted earthy colors with one hard-edged shadow tone per material, heavy-lidded serious eyes, visible paper grain over the whole image. Background is a loosely painted, blurry overcast or dusk sky, with no scenery. Tight framing: the head fills most of the image, a little of the shoulders and clothing shows, nearly frontal view, neutral stern expression, light from the left. No painterly blending, no gradients on the figure, no glow, no 3D look, no text, no frame, no logo, not resembling any existing character or real person. Character description (in Portuguese): ${quem}`,
     })
     const b64 = r.data?.[0]?.b64_json
     if (!b64) throw new ErroIA('Nenhuma imagem voltou. Tente de novo.')

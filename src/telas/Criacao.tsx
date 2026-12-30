@@ -190,8 +190,8 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
           <fieldset key={c.id} className="bloco"><legend>{r.grupo === 'animal' ? 'Seu animal' : `Companheiro ${i + 1}`}</legend>
             <CampoLinha rotulo="Nome" valor={c.nome} max={40} aoMudar={(nome) => mudarComp(c.id, { nome })}>{ajudaIA('nomeCompanheiro', c.nome, c.id, (nome) => mudarComp(c.id, { nome }), sobre(c))}</CampoLinha>
             <CampoPalavras rotulo="Como é?" linhas={4} valor={c.descricao} exemplo={r.grupo === 'animal' ? 'Um lobo cinzento e velho, surdo de uma orelha…' : 'Um anão de barba longa que ri nas piores horas…'} aoMudar={(descricao) => mudarComp(c.id, { descricao })}>{ajudaIA('descricaoCompanheiro', c.descricao, c.id, (descricao) => mudarComp(c.id, { descricao }), sobre(c))}</CampoPalavras>
-            {c.retrato && <div className="moldura menor"><img className="retrato" src={c.retrato} alt={`Retrato de ${c.nome || 'quem viaja com você'}`} /></div>}
-            {c.descricao.trim() && <RetratoIA conexao={conexao} quem={`${r.grupo === 'animal' ? 'Animal' : 'Aventureiro'} ${c.nome}: ${c.descricao}`} tem={!!c.retrato} aoCriar={(retrato) => mudarComp(c.id, { retrato })} ocupado={!!ocupado} aoOcupar={(sim) => setOcupado(sim ? 'retrato' : '')} />}
+            {c.descricao.trim() && <div className="moldura menor"><Retrato tracos={tracosDeTexto(c.descricao)} imagem={c.retrato} nome={c.nome || 'quem viaja com você'} animal={r.grupo === 'animal'} /></div>}
+            {c.descricao.trim() && <RetratoIA conexao={conexao} quem={`${r.grupo === 'animal' ? 'Animal' : 'Aventureiro'} ${c.nome}: ${c.descricao}`} nome={c.nome} tracos={tracosDeTexto(c.descricao)} animal={r.grupo === 'animal'} tem={!!c.retrato} aoCriar={(retrato) => mudarComp(c.id, { retrato })} ocupado={!!ocupado} aoOcupar={(sim) => setOcupado(sim ? 'retrato' : '')} />}
             {r.companheiros.length > 1 && <button className="link" onClick={() => mudar({ companheiros: r.companheiros.filter((x) => x.id !== c.id) })}>Remover companheiro</button>}
           </fieldset>
         ))}
@@ -222,7 +222,7 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
           <button className="botao" onClick={enviarRetrato}><ImageUp size={17} /> Usar minha imagem</button>
           {r.retrato && <button className="botao" onClick={() => mudar({ retrato: undefined })}>Voltar ao desenho</button>}
         </div>
-        <RetratoIA conexao={conexao} quem={`${r.personagemNome}: ${r.descricao}\nClasse: ${r.classe?.nome}`} tem={!!r.retrato} aoCriar={(retrato) => mudar({ retrato })} ocupado={!!ocupado} aoOcupar={(sim) => setOcupado(sim ? 'retrato' : '')} />
+        <RetratoIA conexao={conexao} quem={`${r.personagemNome}: ${r.descricao}\nClasse: ${r.classe?.nome}`} nome={r.personagemNome} tracos={r.tracos} tem={!!r.retrato} aoCriar={(retrato) => mudar({ retrato })} ocupado={!!ocupado} aoOcupar={(sim) => setOcupado(sim ? 'retrato' : '')} />
         <CampoPalavras rotulo="O que te motiva e quais são seus objetivos?" ajuda="Em até 3 frases, conte por que você está nesta aventura ou o que a provocou." linhas={5} valor={r.motivacao} exemplo="Meu irmão veio para o norte e parou de escrever. Vou encontrá-lo, vivo ou não." aoMudar={(motivacao) => mudar({ motivacao })}>{ajudaIA('motivacao', r.motivacao, 'Motivação', (motivacao) => mudar({ motivacao }))}</CampoPalavras>
       </>}
 

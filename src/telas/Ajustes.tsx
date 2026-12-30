@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, FolderOpen, Trash2, Upload } from 'lucide-react'
 import type { Campanha } from '../tipos'
 import { Atualizar } from '../app/Atualizar'
 import { BaixarApp } from '../app/baixar'
@@ -11,6 +11,7 @@ import { testarChave } from '../ia/cliente'
 import { livros as loja } from '../motor/armazem'
 import { type Livro, feitoPorIA, lerLivro } from '../motor/livro'
 import { novoId } from '../motor/regras'
+import { Leitura } from '../ui/Leitura'
 import { Confirmar, Janela, lerArquivo, mensagemDe } from '../ui/pecas'
 
 export async function importarLivro(tipo: Livro['tipo'], livros: Livro[]): Promise<Livro | null> {
@@ -171,6 +172,18 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
         ))}</ul>}
         <div className="acoes"><button className="botao" onClick={importar}><Upload size={17} /> Importar livro de regras</button></div>
         <p className="aviso" role="status">{avisoLivro}</p>
+      </section>
+
+      <section className="bloco">
+        <h2>Leitura e som</h2>
+        <Leitura />
+      </section>
+
+      <section className="bloco">
+        <h2>Cópias de segurança</h2>
+        {ponte ? <p className="ajuda centro">A cada jogada, o jogo grava uma cópia da campanha em Documentos, na pasta Vigesima. Se trocar de aparelho, leve o arquivo e use Importar campanha.</p>
+          : <p className="ajuda centro">O navegador não deixa o site gravar cópias sozinho. Exporte a campanha de vez em quando ou jogue pelo aplicativo, que faz isso a cada jogada.</p>}
+        {ponte?.abrirCopias && <div className="acoes"><button className="botao" onClick={() => void ponte!.abrirCopias!().catch(() => {})}><FolderOpen size={17} /> Abrir pasta das cópias</button></div>}
       </section>
 
       {ponte && <Atualizar />}

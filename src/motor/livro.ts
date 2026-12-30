@@ -90,6 +90,16 @@ export function buscar(secoes: Secao[], termos: string[], limite: number): Secao
   return caber(ordenadas.map((x) => x.s), limite)
 }
 
+/** As seções com estes títulos, seguidas do que está dentro delas. */
+export function porTitulo(secoes: Secao[], titulos: string[]): Secao[] {
+  const alvo = titulos.map((t) => palavras(t).join(' ')).filter(Boolean)
+  const nome = (x: string) => palavras(x).join(' ')
+  return alvo.flatMap((t) => {
+    const proprias = secoes.filter((x) => nome(x.titulo) === t)
+    return [...proprias, ...secoes.filter((x) => !proprias.includes(x) && x.caminho.split(' > ').some((y) => nome(y) === t))]
+  }).filter((x, i, todas) => todas.indexOf(x) === i)
+}
+
 export function caber(secoes: Secao[], limite: number): Secao[] {
   const saida: Secao[] = []
   let soma = 0

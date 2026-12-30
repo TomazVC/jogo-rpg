@@ -1,29 +1,20 @@
 import { useState } from 'react'
-import { Download, Settings, Sparkles, Trash2, Upload } from 'lucide-react'
+import { Download, Play, Settings, Sparkles, Trash2, Upload } from 'lucide-react'
 import type { Campanha } from '../tipos'
 import type { Conexao } from '../ia/conexao'
 import { modelosDe } from '../ia/conexao'
+import { baixar } from '../app/copia'
 import { lugar, ponte } from '../app/ponte'
 import { ir } from '../App'
 import { campanhas as loja, livros as lojaLivros } from '../motor/armazem'
-import { exportar, importar, importarAventura } from '../motor/arquivo'
+import { comparar, importar, importarAventura } from '../motor/arquivo'
+import { apagarCampanha } from '../motor/mesa'
+import { completarCampanha } from '../motor/tracos'
 import { capituloAtual, novoId, sortearD20 } from '../motor/regras'
 import { Dado, type Tom } from '../ui/Dado'
 import { AvisoVersao } from '../app/Atualizar'
 import { Retrato } from '../ui/Retrato'
 import { Confirmar, lerArquivo, mensagemDe } from '../ui/pecas'
-
-export async function baixar(c: Campanha) {
-  const texto = exportar(c, await lojaLivros.ler(c.aventuraId).catch(() => null))
-  const nome = `${c.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'campanha'}.json`
-  if (ponte?.salvarArquivo) { void ponte.salvarArquivo(nome, texto); return }
-  const url = URL.createObjectURL(new Blob([texto], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = nome
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 const estado = (c: Campanha) => c.situacao === 'morto' ? 'Encerrada: o personagem caiu' : c.situacao === 'fim' ? 'Aventura concluída' : `Capítulo ${capituloAtual(c).n}: ${capituloAtual(c).titulo}`
 
@@ -34,6 +25,8 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
   const [aviso, setAviso] = useState('')
   const [rolando, setRolando] = useState(false)
 
+  const atual = campanhas.find((c) => c.situacao !== 'fim' && c.situacao !== 'morto')
+
   const importarArquivo = async () => {
     const f = await lerArquivo('.json,application/json')
     if (!f) return
@@ -42,10 +35,12 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
       const c = importar(texto)
       const aventura = importarAventura(texto)
       if (aventura && !(await lojaLivros.ler(aventura.id))) await lojaLivros.salvar(aventura)
-      const repetida = campanhas.some((x) => x.id === c.id)
-      await loja.salvar(repetida ? { ...c, id: novoId(), nome: `${c.nome} (cópia)` } : c)
+      const aqui = await loja.ler(c.id)
+      const caso = aqui ? comparar(completarCampanha(aqui), c) : 'nova'
+      if (caso === 'antigo') { setAviso(`"${c.nome}" já está neste ${lugar()}, na mesma jogada do arquivo ou mais à frente. Nada mudou.`); return }
+      await loja.salvar(caso === 'outra' ? { ...c, id: novoId(), nome: `${c.nome} (cópia)`, rev: 1 } : { ...c, rev: Math.max(c.rev ?? 0, aqui?.rev ?? 0) + 1 })
       await recarregar()
-      setAviso(`Campanha "${c.nome}" importada.`)
+      setAviso(caso === 'avancou' ? `"${c.nome}" avançou até a última jogada do arquivo.` : `Campanha "${c.nome}" importada.`)
     } catch (e) { setAviso(mensagemDe(e)) }
   }
 
@@ -59,7 +54,8 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
 
       <AvisoVersao />
       <div className="acoes coluna">
-        <button className="botao principal grande" onClick={() => ir('nova')}>Nova campanha</button>
+        {atual && <button className="botao principal grande" onClick={() => ir(`campanha/${encodeURIComponent(atual.id)}`)}><Play size={18} /> Continuar campanha</button>}
+        <button className={atual ? 'botao' : 'botao principal grande'} onClick={() => ir('nova')}>Nova campanha</button>
         <div className="acoes">
           <button className="botao" onClick={importarArquivo}><Upload size={17} /> Importar campanha</button>
           <button className="botao" onClick={() => ir('configuracoes')}>{conexao ? <><Settings size={17} /> Configurações</> : <><Sparkles size={17} /> Conectar minha IA</>}</button>
@@ -86,8 +82,8 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
           </ul>
         </section>
       )}
-      {apagar && <Confirmar titulo="Apagar campanha" texto={`"${apagar.nome}" e todos os capítulos jogados serão apagados deste ${lugar()}. Não dá para desfazer. Se quiser guardar, exporte antes.`} sim="Apagar campanha" aoNao={() => setApagar(null)}
-        aoSim={async () => { await loja.apagar(apagar.id); setApagar(null); await recarregar() }} />}
+      {apagar && <Confirmar titulo="Apagar campanha" texto={`"${apagar.nome}" e todos os capítulos jogados serão apagados deste ${lugar()}${ponte ? ', com a cópia de segurança' : ''}. Não dá para desfazer. Se quiser guardar, exporte antes.`} sim="Apagar campanha" aoNao={() => setApagar(null)}
+        aoSim={async () => { await apagarCampanha(apagar.id); setApagar(null); await recarregar() }} />}
     </main>
   )
 }

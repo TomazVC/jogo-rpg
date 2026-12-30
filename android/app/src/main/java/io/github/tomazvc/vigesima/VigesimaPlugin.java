@@ -1,9 +1,18 @@
 package io.github.tomazvc.vigesima;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import androidx.activity.result.ActivityResult;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
@@ -26,6 +35,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -310,5 +324,130 @@ public class VigesimaPlugin extends Plugin {
         } catch (IOException | RuntimeException e) {
             call.reject("Não consegui salvar o arquivo.");
         }
+    }
+
+    private final ExecutorService copias = Executors.newSingleThreadExecutor();
+
+    /** Um arquivo por campanha em Documentos/Vigesima, sem pedir permissão. Antes do Android 10, fica na pasta do jogo. */
+    @PluginMethod
+    public void guardarCopia(PluginCall call) {
+        String nome = call.getString("nome", ""), texto = call.getString("texto");
+        if (!nome.matches("[a-z0-9-]{1,90}\\.json")) {
+            call.reject("Nome inválido.");
+            return;
+        }
+        copias.execute(() -> {
+            try {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    File destino = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), nome);
+                    if (texto == null) destino.delete();
+                    else try (OutputStream o = new FileOutputStream(destino)) { o.write(texto.getBytes(StandardCharsets.UTF_8)); }
+                } else copiaCompartilhada(nome, texto);
+                call.resolve();
+            } catch (IOException | RuntimeException e) {
+                call.reject("Não consegui guardar a cópia.");
+            }
+        });
+    }
+
+    private void copiaCompartilhada(String nome, String texto) throws IOException {
+        ContentResolver r = getContext().getContentResolver();
+        Uri arquivos = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String pasta = Environment.DIRECTORY_DOCUMENTS + "/Vigesima/";
+        Uri destino = null;
+        try (Cursor c = r.query(arquivos, new String[] { MediaStore.MediaColumns._ID }, MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] { pasta, nome }, null)) {
+            if (c != null && c.moveToFirst()) destino = ContentUris.withAppendedId(arquivos, c.getLong(0));
+        }
+        if (texto == null) {
+            if (destino != null) r.delete(destino, null, null);
+            return;
+        }
+        if (destino == null) {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, nome);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, pasta);
+            destino = r.insert(arquivos, v);
+        }
+        if (destino == null) throw new IOException("sem destino");
+        try (OutputStream o = r.openOutputStream(destino, "wt")) {
+            if (o == null) throw new IOException("sem destino");
+            o.write(texto.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    @PluginMethod
+    public void compartilhar(PluginCall call) {
+        try {
+            File pasta = new File(getContext().getCacheDir(), "enviar");
+            pasta.mkdirs();
+            File arquivo = new File(pasta, new File(call.getString("nome", "campanha.json")).getName());
+            try (OutputStream o = new FileOutputStream(arquivo)) {
+                o.write(call.getString("texto", "").getBytes(StandardCharsets.UTF_8));
+            }
+            Uri endereco = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", arquivo);
+            Intent i = new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, endereco).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(android.content.ClipData.newRawUri(arquivo.getName(), endereco));
+            getActivity().startActivity(Intent.createChooser(i, "Enviar campanha"));
+            call.resolve();
+        } catch (IOException | RuntimeException e) {
+            call.reject("Não consegui enviar a campanha.");
+        }
+    }
+
+    private static final String SEM_VOZ = "Este celular não tem uma voz em português. Instale uma em Configurações, Conversão de texto em voz.";
+    private TextToSpeech voz;
+    private boolean vozPronta;
+    private final Map<String, PluginCall> falas = new ConcurrentHashMap<>();
+
+    @PluginMethod
+    public synchronized void falar(PluginCall call) {
+        if (vozPronta) {
+            dizer(call);
+            return;
+        }
+        if (voz != null) voz.shutdown();
+        voz = new TextToSpeech(getContext(), (estado) -> {
+            synchronized (this) {
+                if (estado != TextToSpeech.SUCCESS || voz == null || voz.setLanguage(new Locale("pt", "BR")) < TextToSpeech.LANG_AVAILABLE) {
+                    call.reject(SEM_VOZ);
+                    return;
+                }
+                voz.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) {}
+                    @Override public void onDone(String id) { terminar(id, null); }
+                    @Override public void onStop(String id, boolean interrompida) { terminar(id, null); }
+                    @Override public void onError(String id) { terminar(id, "A voz do celular falhou. Tente de novo."); }
+                });
+                vozPronta = true;
+                dizer(call);
+            }
+        });
+    }
+
+    private void dizer(PluginCall call) {
+        String id = call.getCallbackId();
+        falas.put(id, call);
+        voz.setSpeechRate(call.getFloat("ritmo", 1f));
+        if (voz.speak(call.getString("texto", ""), TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) terminar(id, SEM_VOZ);
+    }
+
+    private void terminar(String id, String erro) {
+        PluginCall call = falas.remove(id);
+        if (call == null) return;
+        if (erro == null) call.resolve();
+        else call.reject(erro);
+    }
+
+    @PluginMethod
+    public synchronized void calar(PluginCall call) {
+        if (vozPronta) voz.stop();
+        for (String id : falas.keySet()) terminar(id, null);
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (voz != null) voz.shutdown();
     }
 }

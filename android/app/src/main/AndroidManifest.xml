@@ -45,6 +45,11 @@
         </provider>
     </application>
 
+    <!-- Para achar a voz do sistema, que lê a narração. -->
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

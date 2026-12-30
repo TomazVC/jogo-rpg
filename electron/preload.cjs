@@ -20,5 +20,6 @@ contextBridge.exposeInMainWorld('vigesima', {
   ler: chamar('ler'), gravar: chamar('gravar'),
   escutar: chamar('escutar'), entrar: chamar('entrar'), cancelar: chamar('cancelar'), pedir: chamar('pedir'),
   buscar: (pedido, ouvir) => emPartes('buscar')(ouvir, pedido),
+  guardarCopia: chamar('guardarCopia'), abrirCopias: chamar('abrirCopias'),
   versoes: chamar('versoes'), atualizar: (ouvir) => emPartes('atualizar')((p) => ouvir(Number(p.texto))),
 })

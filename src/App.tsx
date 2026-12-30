@@ -3,6 +3,8 @@ import type { Campanha } from './tipos'
 import { type Conexao, lerConexao, salvarConexao } from './ia/conexao'
 import { campanhas as loja, livros as lojaLivros } from './motor/armazem'
 import type { Livro } from './motor/livro'
+import { completarCampanha } from './motor/tracos'
+import { type Mesa, abrirMesa } from './motor/mesa'
 import { Inicio } from './telas/Inicio'
 import { Criacao } from './telas/Criacao'
 import { Jogo } from './telas/Jogo'
@@ -18,6 +20,17 @@ const lerRota = (): Rota => {
 }
 export const ir = (caminho: string) => { location.hash = `/${caminho}` }
 
+/** A campanha é lida do armazenamento a cada visita. */
+function AbrirJogo({ id, ...resto }: { id: string; livros: Livro[]; conexao: Conexao | null; recarregar: () => Promise<void> }) {
+  const [mesa, setMesa] = useState<Mesa | null>(null)
+  useEffect(() => {
+    let vale = true
+    abrirMesa(id).catch(() => null).then((m) => { if (vale) m ? setMesa(m) : ir('') })
+    return () => { vale = false }
+  }, [id])
+  return mesa && <Jogo mesa={mesa} {...resto} />
+}
+
 export function App() {
   const [rota, setRota] = useState(lerRota)
   const [lista, setLista] = useState<Campanha[] | null>(null)
@@ -29,7 +42,7 @@ export function App() {
     try {
       const [c, l] = await Promise.all([loja.listar(), lojaLivros.listar()])
       setLivros(l)
-      setLista(c.sort((a, b) => b.jogadaEm - a.jogadaEm))
+      setLista(c.map(completarCampanha).sort((a, b) => b.jogadaEm - a.jogadaEm))
     } catch {
       setErro('Este navegador bloqueou o armazenamento local. Saia da janela anônima ou libere os dados do site para jogar.')
       setLista([])
@@ -37,22 +50,23 @@ export function App() {
   }, [])
 
   useEffect(() => { void recarregar() }, [recarregar])
+  // Pede ao navegador para não apagar as campanhas quando faltar espaço.
+  useEffect(() => { if (lista?.length) void navigator.storage?.persist?.().catch(() => {}) }, [lista?.length])
   useEffect(() => {
-    const f = () => { setRota(lerRota()); scrollTo(0, 0) }
+    const f = () => { setRota(lerRota()); scrollTo(0, 0); void recarregar() }
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
-  }, [])
+  }, [recarregar])
 
   const mudarConexao = (c: Conexao | null) => { salvarConexao(c); setConexao(c) }
   if (!lista) return null
 
-  const campanha = rota.tela === 'campanha' ? lista.find((c) => c.id === rota.id) : undefined
   return (
     <>
       {erro && <p className="faixa-erro" role="alert">{erro}</p>}
       {rota.tela === 'nova' ? <Criacao livros={livros} conexao={conexao} recarregar={recarregar} />
         : rota.tela === 'ajustes' ? <Ajustes conexao={conexao} mudarConexao={mudarConexao} livros={livros} campanhas={lista} recarregar={recarregar} />
-        : campanha ? <Jogo key={campanha.id} inicial={campanha} livros={livros} conexao={conexao} recarregar={recarregar} />
+        : rota.tela === 'campanha' ? <AbrirJogo key={rota.id} id={rota.id} livros={livros} conexao={conexao} recarregar={recarregar} />
         : <Inicio campanhas={lista} conexao={conexao} recarregar={recarregar} />}
     </>
   )

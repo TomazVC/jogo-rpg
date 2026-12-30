@@ -1,6 +1,16 @@
-import type { Tracos } from '../tipos'
+import type { Campanha, Tracos } from '../tipos'
+import { diarioVazio } from './diario'
 
 const acha = <T extends string>(t: string, regras: [T, RegExp][], padrao: T): T => regras.find(([, re]) => re.test(t))?.[0] ?? padrao
+
+const TONS: [Tracos['corCabelo'], RegExp][] = [['loiro', /\b(?:loir|dourad)/], ['ruivo', /\b(?:ruiv|vermelh)/], ['grisalho', /\b(?:grisalh|cinz)/], ['branco', /\b(?:branc|prat)/], ['azul', /\bazu/], ['preto', /\b(?:pret|negr|escur)/], ['castanho', /\b(?:castanh|marrom|marron)/]]
+/** A cor mais próxima da palavra: em "cabelo grisalho e xale vermelho", vale a primeira. */
+function corPerto(t: string, parte: string): Tracos['corCabelo'] | undefined {
+  for (const [trecho] of t.matchAll(new RegExp(`(?:${parte})[^.,;]{0,30}`, 'g'))) {
+    const achadas = TONS.map(([nome, re]) => ({ nome, em: trecho.search(re) })).filter((x) => x.em >= 0).sort((a, b) => a.em - b.em)
+    if (achadas.length) return achadas[0].nome
+  }
+}
 
 /** Lê a descrição escrita pelo jogador e escolhe os traços do retrato. */
 export function tracosDeTexto(descricao: string, classe = ''): Tracos {
@@ -22,15 +32,25 @@ export function tracosDeTexto(descricao: string, classe = ''): Tracos {
       ['vermelha', /pele (?:\w+ )?(?:vermelha|rubra)|escamas vermelhas/], ['azul', /pele (?:\w+ )?(?:azul|azulada)|escamas azuis/], ['cinza', /pele (?:\w+ )?(?:cinza|acinzentada)/],
     ], especie === 'orc' ? 'verde' : especie === 'infernal' ? 'vermelha' : especie === 'draconico' ? 'azul' : sorteio(['clara', 'media', 'escura'])),
     cabelo: acha(t, [['raspado', /careca|calv|raspad/], ['trancas', /tranc|dread/], ['crespo', /cresp|cachead|black power|afro/], ['longo', /cabelos? (?:\w+ ){0,3}(?:longo|comprid)|longos cabelos/]], sorteio(['curto', 'longo', 'curto'])),
-    corCabelo: cor(cab, 'loir|dourad') || /\bloir/.test(t) ? 'loiro' : cor(cab, 'ruiv|vermelh') || /\bruiv/.test(t) ? 'ruivo'
-      : cor(cab, 'grisalh|cinz') || /grisalh/.test(t) ? 'grisalho' : cor(cab, 'branc|prat') ? 'branco' : cor(cab, 'azu') ? 'azul'
-      : cor(cab, 'pret|negr|escur') ? 'preto' : cor(cab, 'castanh|marrom|marron') ? 'castanho' : sorteio(['preto', 'castanho', 'castanho', 'preto', 'loiro']),
+    corCabelo: corPerto(t, cab) ?? (/\bloir/.test(t) ? 'loiro' : /\bruiv/.test(t) ? 'ruivo' : /grisalh/.test(t) ? 'grisalho' : sorteio(['preto', 'castanho', 'castanho', 'preto', 'loiro'])),
     olhos: cor('olh', 'azu') ? 'azuis' : cor('olh', 'verd') ? 'verdes' : cor('olh', 'dourad|amarel|mel') ? 'dourados'
       : cor('olh', 'vermelh') || especie === 'infernal' ? 'vermelhos' : cor('olh', 'cinz|prat') ? 'cinzentos' : 'castanhos',
     barba: /sem barba|imberbe/.test(t) ? 'nenhuma' : /barba (?:\w+ )?(?:longa|comprida|trancada|cheia)|barbud/.test(t) || (especie === 'anao' && !/\bana\b|mulher/.test(t)) ? 'longa' : /barba|bigode|cavanhaque/.test(t) ? 'curta' : 'nenhuma',
     traje: acha(`${t} ${c}`, [['peles', /barbar|druid|peles\b|selvagem/], ['placas', /guerreir|paladin|clerig|armadura|cavaleir|soldad/], ['manto', /mag[oa]\b|feiticeir|brux|manto|tunica|monge/]], 'couro'),
+    idade: /\bvelh[oa]|idos[oa]|\banci|grisalh|enrugad|rugas|vetera[mn]/.test(t) ? 'velho' : /\bjovem|menin[oa]|adolescent|garot/.test(t) ? 'jovem' : 'adulto',
+    feicao: /barb(?:a|ud)|bigode|anguloso/.test(t) ? 'forte' : /\buma (?:\w+ )?(?:elfa|anã|ana|humana|mulher|guerreira|garota|menina|jovem|maga|feiticeira|bruxa|ladina|druida|barda|paladina|clériga|cacadora|arqueira|orc|tiefling|halfling)|mulher|\belfa|garota|menina|delicad/.test(t) || especie === 'elfo' ? 'suave' : 'forte',
     capuz: /capuz|encapuzad/.test(t) || (/\bladin/.test(c) && semente % 2 === 0),
     cicatriz: /cicatriz/.test(t),
     animal: acha(t, [['urso', /\burs/], ['felino', /gat|felin|pantera|tigre|lince|leao|leoa|onca|jaguar/], ['raposa', /raposa/], ['ave', /\bave\b|passar|falc|coruj|corvo|aguia|gaviao|papagai/]], 'lobo'),
   }
+}
+
+/** Campanhas de versões anteriores ganham o que faltava: diário, combate e traços lidos da descrição. */
+export function completarCampanha(c: Campanha): Campanha {
+  const completo = <T extends { tracos: Tracos; descricao: string }>(x: T): T => {
+    if (x.tracos.feicao) return x
+    const { idade, feicao } = tracosDeTexto(x.descricao)
+    return { ...x, tracos: { ...x.tracos, idade, feicao } }
+  }
+  return { ...c, diario: c.diario ?? diarioVazio(), combate: c.combate ?? null, secoes: c.secoes ?? [], ambiente: c.ambiente ?? 'silencio', personagem: completo(c.personagem), companheiros: c.companheiros.map(completo) }
 }

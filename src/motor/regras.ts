@@ -1,5 +1,7 @@
 import type { Atributo, Atributos, Campanha, Mensagem, Opcao, Personagem, Rolagem, Turno } from '../tipos'
-import { ATRIBUTOS } from '../tipos'
+import { AMBIENTES, ATRIBUTOS } from '../tipos'
+import { bonusAtaque, iniciarCombate, opcoesDeCombate } from './combate'
+import { anotar } from './diario'
 
 export const NOME_ATRIBUTO: Record<Atributo, string> = {
   for: 'Força', des: 'Destreza', con: 'Constituição', int: 'Inteligência', sab: 'Sabedoria', car: 'Carisma',
@@ -21,6 +23,9 @@ export const comSinal = (n: number) => (n < 0 ? `−${-n}` : `+${n}`)
 const limitar = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const inteiro = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : 0)
 
+/** O bônus mostrado e usado na jogada, já com o treino de combate. */
+export const bonusDaOpcao = (p: Personagem, o: Opcao) => (o.acao === 'atacar' ? bonusAtaque(p) : bonusDe(p, o.atributo, o.pericia))
+
 export function bonusDe(p: Personagem, atributo: Atributo, pericia: string | null) {
   const treinado = !!pericia && p.classe.pericias.includes(pericia)
   return modificador(p.atributos[atributo]) + (treinado ? proficiencia(p.nivel) : 0)
@@ -38,7 +43,7 @@ export function sortearD20() {
 }
 
 export function rolar(p: Personagem, o: Opcao, d20 = sortearD20()): Rolagem {
-  const bonus = bonusDe(p, o.atributo, o.pericia)
+  const bonus = bonusDaOpcao(p, o)
   const total = d20 + bonus
   const sucesso = d20 === 20 || (d20 !== 1 && total >= o.cd)
   return { d20, bonus, total, cd: o.cd, sucesso, critico: d20 === 20 || d20 === 1, atributo: o.atributo, pericia: o.pericia }
@@ -60,7 +65,11 @@ export function normalizarOpcao(o: Partial<Opcao> | null | undefined): Opcao | n
   if (!o || !texto) return null
   const pericia = o.pericia && o.pericia in PERICIAS ? o.pericia : null
   const atributo = ATRIBUTOS.includes(o.atributo as Atributo) ? (o.atributo as Atributo) : pericia ? PERICIAS[pericia] : 'sab'
-  return { texto, atributo, pericia, cd: limitar(inteiro(o.cd) || 12, 5, 25) }
+  const busca = Array.isArray(o.busca) ? o.busca.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.slice(0, 80)).slice(0, 6) : []
+  return {
+    texto, atributo, pericia, cd: limitar(inteiro(o.cd) || 12, 5, 25), ...(busca.length && { busca }),
+    ...(['atacar', 'defender', 'fugir', 'manobra'].includes(o.acao as string) && { acao: o.acao }), ...(typeof o.alvo === 'string' && o.alvo && { alvo: o.alvo.slice(0, 80) }),
+  }
 }
 
 const RESERVA: Opcao[] = [
@@ -75,10 +84,10 @@ const trocarCapitulo = (c: Campanha, muda: Partial<Campanha['capitulos'][number]
   ...c.capitulos.slice(0, -1), { ...capituloAtual(c), ...muda },
 ]
 
-export function registrarAcao(c: Campanha, texto: string, rolagem?: Rolagem): Campanha {
-  const msg: Mensagem = { id: novoId(), autor: 'jogador', texto, rolagem }
+export function registrarAcao(c: Campanha, texto: string, rolagem?: Rolagem, busca: string[] = [], eventos?: string[]): Campanha {
+  const msg: Mensagem = { id: novoId(), autor: 'jogador', texto, rolagem, ...(eventos && { eventos }) }
   return {
-    ...c, jogadaEm: Date.now(), opcoes: [],
+    ...c, jogadaEm: Date.now(), opcoes: [], busca: [...busca, ...c.busca].slice(0, 12),
     capitulos: trocarCapitulo(c, { mensagens: [...capituloAtual(c).mensagens, msg] }),
   }
 }
@@ -86,9 +95,12 @@ export function registrarAcao(c: Campanha, texto: string, rolagem?: Rolagem): Ca
 export function aplicarTurno(c: Campanha, t: Turno): Campanha {
   const p = c.personagem
   const avisos: string[] = []
+  // Em combate, o jogo já calculou os golpes: a narração só pode curar.
+  const semSentidos = p.pv === 0
+  const lutando = !!c.combate || !!capituloAtual(c).mensagens.at(-1)?.eventos
 
   // Nenhum golpe isolado derruba alguém com a vida cheia.
-  const variacao = limitar(inteiro(t.pv), -Math.ceil(p.pvMax * 0.6), p.pvMax)
+  const variacao = semSentidos ? 0 : limitar(inteiro(t.pv), lutando ? 0 : -Math.ceil(p.pvMax * 0.6), p.pvMax)
   const pv = limitar(p.pv + variacao, 0, p.pvMax)
   if (pv !== p.pv) avisos.push(`${comSinal(pv - p.pv)} de vida`)
 
@@ -108,29 +120,46 @@ export function aplicarTurno(c: Campanha, t: Turno): Campanha {
 
   const companheiros = c.companheiros.map((x) => {
     const m = (t.companheiros ?? []).find((y) => y.nome?.toLowerCase() === x.nome.toLowerCase())
-    const novo = m ? limitar(x.pv + inteiro(m.pv), 0, x.pvMax) : x.pv
+    const novo = m ? limitar(x.pv + (lutando ? Math.max(0, inteiro(m.pv)) : inteiro(m.pv)), 0, x.pvMax) : x.pv
     if (novo !== x.pv) avisos.push(`${x.nome}: ${comSinal(novo - x.pv)} de vida`)
     return { ...x, pv: novo }
   })
 
-  const msg: Mensagem = { id: novoId(), autor: 'mestre', texto: t.narracao.trim(), avisos: avisos.length ? avisos : undefined }
   const caiu = pv === 0
-  const concluiu = t.capitulo_concluido && !caiu
+  const nota = anotar(c, t)
+  avisos.push(...nota.avisos)
+  const plano = nota.plano
+  // Um capítulo de livro só termina quando as missões dele foram cumpridas, por mais que a IA tenha pressa.
+  const liberado = !plano || plano.missoes.filter((m) => m.feita).length >= plano.necessarias
+  const concluiu = t.capitulo_concluido && !caiu && !c.combate && liberado
+  const sobe = concluiu || (nota.cumpriu && !caiu && p.nivel < capituloAtual(c).n + 3)
   const opcoes = (t.opcoes ?? []).map(normalizarOpcao).filter((o) => o !== null).slice(0, 3)
   while (opcoes.length < 3) opcoes.push(RESERVA[opcoes.length])
 
+  let base: Campanha = { ...c, personagem: { ...p, pv, ouro, itens }, companheiros }
+  if (!c.combate && !caiu && !concluiu && t.inimigos?.length) {
+    const inicio = iniciarCombate(base, t.inimigos)
+    base = inicio.campanha
+    avisos.push(...inicio.eventos)
+  }
+  if (base.combate) opcoes.splice(0, opcoes.length, ...opcoesDeCombate(base, opcoes))
+  const semVida = base.personagem.pv === 0
+  const msg: Mensagem = { id: novoId(), autor: 'mestre', texto: t.narracao.trim(), avisos: avisos.length ? avisos : undefined, ...(t.resumo?.trim() && { resumo: t.resumo.trim().slice(0, 500) }), ...(t.falas?.length && { falas: t.falas.slice(0, 12) }) }
+
   return {
-    ...c,
+    ...base,
     jogadaEm: Date.now(),
-    personagem: { ...p, pv, ouro, itens },
-    companheiros,
-    memorias: [...c.memorias, ...(t.memorias ?? []).filter(Boolean)].slice(-40),
+    diario: nota.diario,
+    ambiente: AMBIENTES.find((a) => a === t.ambiente) ?? c.ambiente,
+    secoes: (t.secoes ?? []).filter(Boolean).slice(0, 4),
+    memorias: [...c.memorias, ...(t.memorias ?? []).filter(Boolean)].slice(-80),
     busca: (t.busca ?? []).filter(Boolean).slice(0, 8),
-    morte: caiu && p.pv > 0 ? { sucessos: 0, falhas: 0 } : c.morte,
-    opcoes: concluiu || caiu ? [] : opcoes,
-    situacao: concluiu ? 'subir-nivel' : c.situacao,
+    morte: semVida && p.pv > 0 ? { sucessos: 0, falhas: 0 } : c.morte,
+    opcoes: concluiu || semVida ? [] : opcoes,
+    situacao: sobe && !semVida ? 'subir-nivel' : c.situacao,
     capitulos: trocarCapitulo(c, {
       mensagens: [...capituloAtual(c).mensagens, msg],
+      ...(plano && { plano }),
       ...(concluiu ? { concluido: true, resumo: t.resumo_capitulo || t.narracao.slice(0, 400) } : {}),
     }),
   }
@@ -159,13 +188,13 @@ export function subirNivel(c: Campanha, atributo: Atributo, ultimo: boolean): Ca
     ...c,
     personagem: { ...p, atributos, nivel: p.nivel + 1, pvMax, pv: pvMax },
     companheiros: c.companheiros.map((x) => ({ ...x, pvMax: x.pvMax + 4, pv: x.pvMax + 4 })),
-    situacao: ultimo ? 'fim' : 'entre-capitulos',
+    situacao: !capituloAtual(c).concluido ? 'jogando' : ultimo ? 'fim' : 'entre-capitulos',
   }
 }
 
 export function abrirCapitulo(c: Campanha, titulo: string): Campanha {
   return {
-    ...c, situacao: 'jogando', cena: 0, opcoes: [], busca: [], jogadaEm: Date.now(),
+    ...c, situacao: 'jogando', cena: 0, opcoes: [], busca: [], secoes: [], combate: null, diario: { ...c.diario, avanco: 0 }, jogadaEm: Date.now(),
     capitulos: [...c.capitulos, { n: c.capitulos.length + 1, titulo, concluido: false, resumo: '', mensagens: [] }],
   }
 }

@@ -149,7 +149,24 @@ async function atualizar(id) {
   }
 }
 
-for (const [canal, f] of Object.entries({ ler, gravar, escutar, entrar, cancelar, pedir, buscar, versoes, atualizar })) {
+/* Cópias automáticas: um arquivo por campanha, sempre com a última jogada. */
+const pastaCopias = () => path.join(app.getPath('documents'), 'Vigesima')
+let copias = Promise.resolve()
+const guardarCopia = (nome, texto) => {
+  if (!/^[a-z0-9-]{1,90}\.json$/.test(nome)) throw new Error('Nome inválido.')
+  const tarefa = copias.then(async () => {
+    const destino = path.join(pastaCopias(), nome)
+    if (texto === null) return fs.rm(destino, { force: true })
+    await fs.mkdir(pastaCopias(), { recursive: true })
+    await fs.writeFile(`${destino}.novo`, String(texto))
+    await fs.rename(`${destino}.novo`, destino)
+  })
+  copias = tarefa.catch(() => {})
+  return tarefa
+}
+const abrirCopias = async () => { await fs.mkdir(pastaCopias(), { recursive: true }); await shell.openPath(pastaCopias()) }
+
+for (const [canal, f] of Object.entries({ guardarCopia, abrirCopias, ler, gravar, escutar, entrar, cancelar, pedir, buscar, versoes, atualizar })) {
   ipcMain.handle(canal, async (evento, ...args) => {
     if (!evento.senderFrame?.url.startsWith(`${ORIGEM}/`)) return { erro: 'Origem não permitida.' }
     try { return { valor: await f.apply(evento, args) } } catch (e) { return { erro: e.message } }

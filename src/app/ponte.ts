@@ -23,6 +23,15 @@ export interface Ponte {
   atualizar(ouvir: (parte: number) => void): Promise<void>
   /** Só no Android, onde o download comum não funciona. */
   salvarArquivo?(nome: string, texto: string): Promise<boolean>
+  /** Grava ou, sem texto, apaga a cópia automática na pasta Documentos. */
+  guardarCopia?(nome: string, texto: string | null): Promise<void>
+  /** Só no Windows: abre a pasta das cópias. */
+  abrirCopias?(): Promise<void>
+  /** Só no Android: a tela de compartilhar do sistema. */
+  compartilhar?(nome: string, texto: string): Promise<void>
+  /** Só no Android, onde a página não tem voz. Termina quando a frase acaba. */
+  falar?(texto: string, ritmo: number): Promise<void>
+  calar?(): Promise<void>
 }
 
 type Nativo = {
@@ -37,6 +46,10 @@ type Nativo = {
   atualizar(o: { id: string }): Promise<void>
   addListener(evento: 'parte', f: (p: Parte & { id: string }) => void): Promise<unknown>
   salvarArquivo(o: { nome: string; texto: string }): Promise<{ salvo: boolean }>
+  guardarCopia(o: { nome: string; texto: string | null }): Promise<void>
+  compartilhar(o: { nome: string; texto: string }): Promise<void>
+  falar(o: { texto: string; ritmo: number }): Promise<void>
+  calar(): Promise<void>
 }
 
 declare global { interface Window { vigesima?: Ponte; androidBridge?: unknown } }
@@ -73,6 +86,10 @@ export async function abrirPonte(): Promise<Ponte | null> {
       try { await n.atualizar({ id }) } finally { ouvintes.delete(id) }
     },
     salvarArquivo: async (nome, texto) => (await n.salvarArquivo({ nome, texto })).salvo,
+    guardarCopia: (nome, texto) => n.guardarCopia({ nome, texto }),
+    compartilhar: (nome, texto) => n.compartilhar({ nome, texto }),
+    falar: (texto, ritmo) => n.falar({ texto, ritmo }),
+    calar: () => n.calar(),
   })
 }
 

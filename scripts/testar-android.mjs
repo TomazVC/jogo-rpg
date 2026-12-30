@@ -90,6 +90,23 @@ try {
     console.log(r)
     if (r !== '{"daConta":"401 lido","lido":"ação","apagado":null,"chaves":200,"token":400,"fora":"recusou","api":401}') throw new Error(`Ponte: ${r}`)
     ok('cofre e rede')
+    const chamar = (metodo, dados) => avaliar(`Promise.race([Capacitor.nativePromise('Vigesima', '${metodo}', ${JSON.stringify(dados)}).then(() => 'feito', (e) => e.message), new Promise((r) => setTimeout(r, 45000, 'sem resposta'))])`)
+    for (const texto of ['{"jogada":"primeira, mais comprida"}', '{"jogada":2}']) {
+      const c = await chamar('guardarCopia', { nome: 'teste-1.json', texto })
+      const lido = c === 'feito' ? sh('cat /sdcard/Documents/Vigesima/teste-1.json').trim() : c
+      if (lido !== texto) throw new Error(`Cópia: ${lido}`)
+    }
+    await chamar('guardarCopia', { nome: 'teste-1.json', texto: null })
+    if (/teste-1/.test(sh('ls /sdcard/Documents/Vigesima'))) throw new Error('A cópia não foi apagada')
+    if (await chamar('guardarCopia', { nome: '../fora.json', texto: 'x' }) !== 'Nome inválido.') throw new Error('A cópia aceitou um nome de fora da pasta')
+    ok('cópia automática')
+    const voz = await chamar('falar', { texto: 'A porta range.', ritmo: 1 })
+    if (voz !== 'feito' && !/voz/.test(voz)) throw new Error(`Voz: ${voz}`)
+    ok(`voz (${voz === 'feito' ? 'leu' : 'avisou que falta a voz'})`)
+    const enviou = await chamar('compartilhar', { nome: 'teste.json', texto: '{}' })
+    await espera(3000); foto('enviar')
+    if (enviou !== 'feito' || !/chooser|resolver/i.test(sh('dumpsys activity activities | grep -i resumed'))) throw new Error(`Enviar: ${enviou}`)
+    sh('input keyevent BACK'); await espera(1000); ok('enviar para outro aparelho')
     sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`)
     const versoes = await avaliar(`Capacitor.nativePromise('Vigesima', 'versoes', {}).then(JSON.stringify)`)
     if (!/"publicada":"\d+\.\d+\.\d+"/.test(versoes)) throw new Error(`Versões: ${versoes}`)

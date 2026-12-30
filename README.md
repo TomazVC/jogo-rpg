@@ -15,6 +15,21 @@ A cada cena, o jogo oferece 3 decisões com o atributo, o bônus e a chance de s
 
 Com uma conta conectada, a IA narra a aventura inteira, com o texto aparecendo enquanto é escrito, propõe as decisões e julga as ações que você escreve. Na criação, cada campo tem um botão para criar do zero ou melhorar o que você escreveu, com desfazer. Ela também cria classes, aventuras e os retratos do personagem e de quem viaja com ele.
 
+O mestre joga com memória e regras:
+
+- **Diário**: lugar, hora, missões, pistas e pessoas vão em todo pedido. Cada pessoa mantém o jeito de falar e o que pensa de você, e quem morre continua morto.
+- **Missões do capítulo**: em um livro importado, o mestre lê o capítulo e escolhe as missões centrais. O capítulo só termina quando elas forem resolvidas, e não por tempo.
+- **Busca no idioma do livro**: a ação em português vira termos em inglês quando o livro está em inglês.
+- **Resumo contínuo**: o que sai da conversa recente vira resumo, sem se perder.
+- **Revisão**: a cena é conferida antes de aparecer. Se um morto fala ou surge um item que você não tem, ela é refeita.
+- **Combate**: iniciativa, golpes e vida são calculados pelo jogo. A IA só narra.
+
+O que é feito não se desfaz: não há como voltar uma jogada.
+
+## Durante o jogo
+
+**Diário** mostra missões, pessoas e a história até aqui, e **Mapa** se desenha com os lugares visitados. Ao voltar depois de um tempo, o jogo relembra as últimas cenas. Em **Leitura e som** ficam o tamanho da letra, a velocidade do texto, a voz que lê a narração (a do próprio aparelho) e os sons do dado e do ambiente.
+
 ## Aventuras
 
 - **O Sino Afundado**: aventura original, com 5 capítulos, incluída no jogo. Funciona até sem IA, com cenas escritas.
@@ -40,11 +55,11 @@ Tudo fica em **Configurações** e é opcional: sem IA, a aventura incluída fun
 - **Entrar com o ChatGPT** (aplicativos): usa o limite do seu plano Plus ou Pro, sem chave. Segue o [guia da OpenAI para aplicativos abertos que rodam no aparelho](https://developers.openai.com/siwc/token-sharing-open-source). Em sites hospedados, a OpenAI só libera isso com aprovação prévia, por isso o botão não existe no site.
 - **Chave de API** do [Claude](https://platform.claude.com/settings/keys) ou da [OpenAI](https://platform.openai.com/api-keys): cobrada por uso. A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) usar a assinatura do Claude em outros aplicativos.
 
-A conexão vai direto do seu aparelho para o serviço escolhido, sem servidor no meio. No site, a chave fica no navegador. Nos aplicativos, chave e login ficam cifrados pelo sistema (DPAPI no Windows, Keystore no Android). Nos retratos, a IA conectada faz um desenho. Para pintura, use uma chave da OpenAI: a mesma do mestre ou uma só para imagens, em **Configurações**. Nem o plano do ChatGPT nem o Claude geram imagens em outros aplicativos. Você também pode enviar a sua.
+A conexão vai direto do seu aparelho para o serviço escolhido, sem servidor no meio. No site, a chave fica no navegador. Nos aplicativos, chave e login ficam cifrados pelo sistema (DPAPI no Windows, Keystore no Android). Nos retratos, a IA conectada adapta o desenho do jogo, em traço de quadrinho a nanquim, à descrição do personagem. Para pintura, use uma chave da OpenAI: a mesma do mestre ou uma só para imagens, em **Configurações**. Nem o plano do ChatGPT nem o Claude geram imagens em outros aplicativos. Você também pode enviar a sua.
 
 ## Seus dados
 
-Campanhas, retratos e livros ficam no navegador ou no aplicativo (IndexedDB). Site, computador e celular não se falam: leve uma campanha de um para outro com exportar e importar. Limpar os dados do site ou desinstalar o aplicativo do celular apaga tudo, então exporte em JSON o que quiser guardar. O arquivo exportado não leva a chave nem o texto dos livros importados.
+Campanhas, retratos e livros ficam no navegador ou no aplicativo (IndexedDB). Site, computador e celular não se falam: leve uma campanha de um para outro em **Diário**, **História**, com enviar ou exportar, e use **Importar campanha** do outro lado. Se ela já existir lá, avança até a jogada mais recente e nunca volta atrás. Os aplicativos gravam sozinhos uma cópia por campanha em `Documentos/Vigesima`, a cada jogada. No Android 8 e 9, ela fica na pasta do próprio jogo. O site não consegue fazer isso, então exporte de vez em quando. Cada jogada é salva na hora, e a campanha continua de onde parou mesmo se o jogo fechar durante uma narração. O arquivo exportado não leva a chave nem o texto dos livros importados.
 
 ## Rodar
 
@@ -74,7 +89,7 @@ Importe este repositório em [vercel.com/new](https://vercel.com/new) e clique e
 
 | Pasta | O que tem |
 |---|---|
-| `src/motor` | Regras, dado, leitura de livros, salvamento e testes |
+| `src/motor` | Regras, combate, diário, revisão, leitura de livros, salvamento e testes |
 | `src/ia` | Conexão com Claude e OpenAI e instruções do mestre |
 | `src/dados` | Classes e a aventura original |
 | `src/telas`, `src/ui` | Telas, dado 3D e retratos |

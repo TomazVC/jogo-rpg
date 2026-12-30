@@ -155,5 +155,8 @@ describe('texto chegando aos poucos', () => {
 
 it('lê traços da descrição', () => {
   expect(tracosDeTexto('Anão de barba longa ruiva e olhos azuis, com uma cicatriz')).toMatchObject({ especie: 'anao', barba: 'longa', corCabelo: 'ruivo', olhos: 'azuis', cicatriz: true })
+  expect(tracosDeTexto('Mulher de cabelo grisalho e xale vermelho').corCabelo).toBe('grisalho')
   expect(tracosDeTexto('Uma coruja branca').animal).toBe('ave')
+  expect(tracosDeTexto('Um velho cavaleiro grisalho')).toMatchObject({ idade: 'velho', feicao: 'forte' })
+  expect(tracosDeTexto('Uma jovem guerreira loira')).toMatchObject({ idade: 'jovem', feicao: 'suave' })
 })

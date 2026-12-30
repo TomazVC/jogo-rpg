@@ -1,5 +1,6 @@
-import type { Campanha, Capitulo, Classe, Companheiro, Mensagem, Nomeado, Personagem, Rolagem, Tracos } from '../tipos'
-import { ANIMAIS, ATRIBUTOS, BARBAS, CABELOS, CORES_CABELO, CORES_OLHOS, ESPECIES, PELES, TRAJES } from '../tipos'
+import type { Campanha, Capitulo, Classe, Combate, Companheiro, Diario, Fala, Mensagem, Nomeado, Personagem, Plano, Rolagem, Tracos } from '../tipos'
+import { AMBIENTES, ANIMAIS, ATRIBUTOS, BARBAS, CABELOS, CORES_CABELO, CORES_OLHOS, ESPECIES, FEICOES, FORCAS, IDADES, PELES, TRAJES } from '../tipos'
+import { opcoesDeCombate } from './combate'
 import { type Livro, type Secao, feitoPorIA } from './livro'
 import { PERICIAS, normalizarOpcao, novoId } from './regras'
 
@@ -27,6 +28,7 @@ export function lerTracos(v: unknown): Tracos {
     cabelo: um(o.cabelo, CABELOS, 'curto'), corCabelo: um(o.corCabelo, CORES_CABELO, 'castanho'),
     olhos: um(o.olhos, CORES_OLHOS, 'castanhos'), barba: um(o.barba, BARBAS, 'nenhuma'),
     traje: um(o.traje, TRAJES, 'couro'), capuz: o.capuz === true, cicatriz: o.cicatriz === true,
+    idade: um(o.idade, IDADES, 'adulto'), feicao: um(o.feicao, FEICOES, 'forte'),
     animal: um(o.animal, ANIMAIS, 'lobo'),
   }
 }
@@ -58,12 +60,47 @@ function lerRolagem(v: unknown): Rolagem | undefined {
 const lerMensagem = (v: unknown): Mensagem => {
   const o = obj(v)
   const avisos = lista(o.avisos, (x) => txt(x, 200), 20)
-  return { id: novoId(), autor: um(o.autor, ['mestre', 'jogador'] as const, 'mestre'), texto: txt(o.texto), rolagem: lerRolagem(o.rolagem), avisos: avisos.length ? avisos : undefined }
+  const eventos = lista(o.eventos, (x) => txt(x, 200), 40)
+  const falas = lista(o.falas, (x): Fala => ({ quem: txt(obj(x).quem, 80), inicio: txt(obj(x).inicio, 200) }), 12)
+  const resumo = txt(o.resumo, 500)
+  return {
+    id: novoId(), autor: um(o.autor, ['mestre', 'jogador'] as const, 'mestre'), texto: txt(o.texto), rolagem: lerRolagem(o.rolagem), avisos: avisos.length ? avisos : undefined,
+    ...(resumo && { resumo }), ...(eventos.length && { eventos }), ...(falas.length && { falas }),
+  }
+}
+
+function lerPlano(v: unknown): Plano | undefined {
+  const o = obj(v)
+  const missoes = lista(o.missoes, (x) => ({ titulo: txt(obj(x).titulo, 120), secoes: lista(obj(x).secoes, (y) => txt(y, 200), 3), feita: obj(x).feita === true }), 8)
+  return missoes.length ? { objetivo: txt(o.objetivo, 1000), missoes, necessarias: num(o.necessarias, 1, 1, missoes.length) } : undefined
+}
+
+function lerDiario(v: unknown): Diario {
+  const o = obj(v)
+  return {
+    lugar: txt(o.lugar, 80), momento: txt(o.momento, 120), avanco: num(o.avanco, 0, 0, 1e5),
+    missoes: lista(o.missoes, (x) => ({ titulo: txt(obj(x).titulo, 120), objetivo: txt(obj(x).objetivo, 400), situacao: um(obj(x).situacao, ['ativa', 'concluida', 'falhou'] as const, 'ativa') }), 80),
+    pessoas: lista(o.pessoas, (x) => { const p = obj(x); return { nome: txt(p.nome, 80), descricao: txt(p.descricao, 400), fala: txt(p.fala, 200), relacao: txt(p.relacao, 200), situacao: um(p.situacao, ['vivo', 'morto', 'sumido'] as const, 'vivo'), lugar: txt(p.lugar, 120), retrato: imagem(p.retrato) } }, 80),
+    lugares: lista(o.lugares, (x) => { const l = obj(x); return { nome: txt(l.nome, 80), descricao: txt(l.descricao, 240), x: num(l.x, 0, -1e5, 1e5), y: num(l.y, 0, -1e5, 1e5), ligacoes: lista(l.ligacoes, (y) => txt(y, 80), 80) } }, 80),
+  }
+}
+
+function lerCombate(v: unknown): Combate | null {
+  const o = obj(v)
+  const inimigos = lista(o.inimigos, (x) => {
+    const i = obj(x), pvMax = num(i.pvMax, 8, 1, 999)
+    return { id: novoId(), nome: txt(i.nome, 80) || 'Inimigo', forca: um(i.forca, FORCAS, 'comum'), pvMax, pv: num(i.pv, pvMax, 0, pvMax), ca: num(i.ca, 12, 5, 30), ataque: num(i.ataque, 2, 0, 20), dano: num(i.dano, 6, 1, 20), extra: num(i.extra, 0, 0, 20) }
+  }, 5)
+  return inimigos.some((x) => x.pv > 0) ? { rodada: num(o.rodada, 1, 1, 999), inimigos } : null
 }
 
 const lerCapitulo = (v: unknown, i: number): Capitulo => {
   const o = obj(v)
-  return { n: i + 1, titulo: txt(o.titulo, 200), concluido: o.concluido === true, resumo: txt(o.resumo), mensagens: lista(o.mensagens, lerMensagem, 5000) }
+  const plano = lerPlano(o.plano), mensagens = lista(o.mensagens, lerMensagem, 5000), h = obj(o.historia)
+  return {
+    n: i + 1, titulo: txt(o.titulo, 200), concluido: o.concluido === true, resumo: txt(o.resumo), mensagens,
+    ...(plano && { plano }), ...(txt(h.texto) && { historia: { texto: txt(h.texto, 6000), ate: num(h.ate, 0, 0, mensagens.length) } }),
+  }
 }
 
 const lerSecao = (v: unknown): Secao => { const o = obj(v); return { titulo: txt(o.titulo, 200), caminho: txt(o.caminho, 400), texto: txt(o.texto, 6000) } }
@@ -94,7 +131,9 @@ export function importar(json: string): Campanha {
     ouro: num(p.ouro, 0, 0, 1e6), itens: lista(p.itens, nomeado, 200), tracos: lerTracos(p.tracos), retrato: imagem(p.retrato),
   }
   const morte = obj(o.morte)
-  return {
+  const combate = lerCombate(o.combate)
+  const opcoes = lista(o.opcoes, (x) => normalizarOpcao(obj(x)), 6).filter((x) => x !== null)
+  const base: Campanha = {
     id: txt(o.id, 80) || novoId(), nome: txt(o.nome, 120) || 'Campanha importada',
     aventuraId: txt(o.aventuraId, 120), aventuraTitulo: txt(o.aventuraTitulo, 200),
     criadaEm: num(o.criadaEm, Date.now(), 0, 1e14), jogadaEm: num(o.jogadaEm, Date.now(), 0, 1e14),
@@ -105,10 +144,22 @@ export function importar(json: string): Campanha {
       return { id: novoId(), tipo: um(x.tipo, ['aventureiro', 'animal'] as const, 'aventureiro'), nome: txt(x.nome, 80), descricao: txt(x.descricao), pvMax: max, pv: num(x.pv, max, 0, max), tracos: lerTracos(x.tracos), retrato: imagem(x.retrato) }
     }, 3),
     capitulos,
-    opcoes: lista(o.opcoes, (x) => normalizarOpcao(obj(x)), 3).filter((x) => x !== null),
-    memorias: lista(o.memorias, (x) => txt(x, 500), 40), busca: lista(o.busca, (x) => txt(x, 80), 8),
+    opcoes, combate, diario: lerDiario(o.diario), ambiente: um(o.ambiente, AMBIENTES, 'silencio'), secoes: lista(o.secoes, (x) => txt(x, 200), 4),
+    ...(typeof o.rev === 'number' && { rev: num(o.rev, 0, 0, 1e9) }),
+    memorias: lista(o.memorias, (x) => txt(x, 500), 80), busca: lista(o.busca, (x) => txt(x, 80), 12),
     cena: num(o.cena, 0, 0, 100),
     morte: { sucessos: num(morte.sucessos, 0, 0, 3), falhas: num(morte.falhas, 0, 0, 3) },
     situacao: um(o.situacao, ['jogando', 'subir-nivel', 'entre-capitulos', 'fim', 'morto'] as const, 'jogando'),
   }
+  // Os inimigos ganham novos números de identificação, então as ações de luta são refeitas.
+  return combate && opcoes.length ? { ...base, opcoes: opcoesDeCombate(base, opcoes.filter((x) => x.acao === 'manobra')) } : base
+}
+
+/** O que fazer com um arquivo de uma campanha que já existe aqui. O que foi jogado nunca volta atrás. */
+export function comparar(aqui: Campanha, arquivo: Campanha): 'avancou' | 'antigo' | 'outra' {
+  const falas = (c: Campanha) => c.capitulos.flatMap((x) => x.mensagens.map((m) => m.autor + m.texto))
+  const [a, b] = [falas(aqui), falas(arquivo)]
+  const [menor, maior] = a.length <= b.length ? [a, b] : [b, a]
+  if (!menor.every((t, i) => maior[i] === t)) return 'outra'
+  return b.length > a.length || (b.length === a.length && (arquivo.rev ?? 0) > (aqui.rev ?? 0)) ? 'avancou' : 'antigo'
 }
