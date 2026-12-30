@@ -3,9 +3,11 @@ package io.github.tomazvc.vigesima;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.provider.Settings;
 import androidx.activity.result.ActivityResult;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -14,6 +16,8 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -22,12 +26,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @CapacitorPlugin(name = "Vigesima")
 public class VigesimaPlugin extends Plugin {
 
     private static final String LOGIN = "https://auth.openai.com/";
     private static final String API = "https://api.openai.com/v1/";
+    private static final String VERSOES = "https://github.com/TomazVC/jogo-rpg/releases";
     private Cofre cofre;
     private Escuta escuta;
 
@@ -188,6 +195,87 @@ public class VigesimaPlugin extends Plugin {
                 mandar(id, new JSObject().put("fim", true));
             } catch (IOException | RuntimeException e) {
                 mandar(id, new JSObject().put("erro", "Sem conexão com a OpenAI."));
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }).start();
+    }
+
+    /** A versão mais nova é a que o GitHub marca como atual: o endereço dela aponta para a etiqueta. */
+    private static String publicada() throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(VERSOES + "/latest").openConnection();
+        try {
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(20000);
+            c.setInstanceFollowRedirects(false);
+            Matcher m = Pattern.compile("/tag/v(\\d+\\.\\d+\\.\\d+)$").matcher(String.valueOf(c.getHeaderField("Location")));
+            if (!m.find()) throw new IOException("sem versão");
+            return m.group(1);
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    @PluginMethod
+    public void versoes(PluginCall call) {
+        new Thread(() -> {
+            try {
+                String atual = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName;
+                call.resolve(new JSObject().put("atual", atual).put("publicada", publicada()));
+            } catch (Exception e) {
+                call.reject("Não consegui procurar atualizações. Confira sua internet.");
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void atualizar(PluginCall call) {
+        if (getContext().getPackageManager().canRequestPackageInstalls()) {
+            baixarVersao(call);
+            return;
+        }
+        Intent permitir = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+        startActivityForResult(call, permitir, "instalacaoPermitida");
+    }
+
+    @ActivityCallback
+    private void instalacaoPermitida(PluginCall call, ActivityResult r) {
+        if (call == null) return;
+        if (getContext().getPackageManager().canRequestPackageInstalls()) baixarVersao(call);
+        else call.reject("Para atualizar por aqui, permita que o Vigésima instale aplicativos e toque em Atualizar de novo.");
+    }
+
+    private void baixarVersao(PluginCall call) {
+        String id = call.getString("id");
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(VERSOES + "/download/v" + publicada() + "/Vigesima-Android.apk").openConnection();
+                c.setConnectTimeout(30000);
+                c.setReadTimeout(60000);
+                c.setRequestProperty("Accept-Encoding", "identity");
+                long total = c.getContentLengthLong(), lido = 0;
+                if (c.getResponseCode() != 200 || total <= 0) throw new IOException("sem arquivo");
+                File pasta = new File(getContext().getCacheDir(), "atualizacao");
+                pasta.mkdirs();
+                File apk = new File(pasta, "Vigesima.apk");
+                try (InputStream entrada = c.getInputStream(); OutputStream saida = new FileOutputStream(apk)) {
+                    byte[] parte = new byte[65536];
+                    for (int n, avisado = -1; (n = entrada.read(parte)) > 0; ) {
+                        saida.write(parte, 0, n);
+                        lido += n;
+                        int agora = (int) (lido * 100 / total);
+                        if (agora > avisado) mandar(id, new JSObject().put("texto", String.valueOf(avisado = agora)));
+                    }
+                }
+                if (lido != total) throw new IOException("incompleto");
+                // O Android só aceita o arquivo se a assinatura for a mesma do jogo instalado.
+                Uri endereco = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(endereco, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                call.resolve();
+            } catch (IOException | RuntimeException e) {
+                call.reject("Não consegui baixar a atualização. Confira sua internet e tente de novo.");
             } finally {
                 if (c != null) c.disconnect();
             }

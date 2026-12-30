@@ -18,6 +18,9 @@ jobs:
         run: |
           bash scripts/emulador.sh
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          # A versão nova precisa entrar por cima da que as pessoas já têm.
+          curl -sfL -o anterior.apk https://github.com/TomazVC/jogo-rpg/releases/latest/download/Vigesima-Android.apk
+          adb install anterior.apk
           node scripts/testar-android.mjs Vigesima-Android.apk
       - name: Publicar
         env:

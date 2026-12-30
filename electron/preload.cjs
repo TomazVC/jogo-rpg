@@ -10,13 +10,15 @@ ipcRenderer.on('parte', (_, id, parte) => {
   ouvintes.get(id)?.(parte)
   if (parte.fim || parte.erro) ouvintes.delete(id)
 })
-const buscar = async (pedido, ouvir) => {
+const emPartes = (canal) => async (ouvir, ...args) => {
   const id = ++numero
   ouvintes.set(id, ouvir)
-  try { await chamar('buscar')(id, pedido) } catch (e) { ouvintes.delete(id); throw e }
+  try { await chamar(canal)(id, ...args) } catch (e) { ouvintes.delete(id); throw e }
 }
 contextBridge.exposeInMainWorld('vigesima', {
   tipo: 'windows',
   ler: chamar('ler'), gravar: chamar('gravar'),
-  escutar: chamar('escutar'), entrar: chamar('entrar'), cancelar: chamar('cancelar'), pedir: chamar('pedir'), buscar,
+  escutar: chamar('escutar'), entrar: chamar('entrar'), cancelar: chamar('cancelar'), pedir: chamar('pedir'),
+  buscar: (pedido, ouvir) => emPartes('buscar')(ouvir, pedido),
+  versoes: chamar('versoes'), atualizar: (ouvir) => emPartes('atualizar')((p) => ouvir(Number(p.texto))),
 })

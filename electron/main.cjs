@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Menu, ipcMain, net, protocol, safeStorage, shell } = require('electron')
+const { spawn } = require('node:child_process')
 const fs = require('node:fs/promises')
 const http = require('node:http')
 const path = require('node:path')
@@ -8,6 +9,7 @@ const PAGINA = path.join(__dirname, '..', 'dist')
 const ORIGEM = 'app://vigesima'
 const LOGIN = 'https://auth.openai.com'
 const API = 'https://api.openai.com/v1/'
+const VERSOES = 'https://github.com/TomazVC/jogo-rpg/releases'
 let janela = null
 
 // Uma origem própria e estável: é nela que as campanhas ficam guardadas.
@@ -98,7 +100,56 @@ async function buscar(id, { url, metodo, cabecalhos, corpo }) {
   } catch { mandar({ erro: 'Sem conexão com a OpenAI.' }) }
 }
 
-for (const [canal, f] of Object.entries({ ler, gravar, escutar, entrar, cancelar, pedir, buscar })) {
+/* Atualização: a versão mais nova é a que o GitHub marca como atual. O endereço é fixo e a página não escolhe nada. */
+const versoes = () => new Promise((ok, erro) => {
+  const req = net.request({ method: 'HEAD', url: `${VERSOES}/latest`, redirect: 'manual', credentials: 'omit' })
+  const prazo = setTimeout(() => req.abort(), 20_000)
+  const falhar = () => { clearTimeout(prazo); erro(new Error('Não consegui procurar atualizações. Confira sua internet.')) }
+  req.on('redirect', (_status, _metodo, url) => {
+    const v = /\/tag\/v(\d+\.\d+\.\d+)$/.exec(url)?.[1]
+    if (!v) return falhar()
+    clearTimeout(prazo)
+    ok({ atual: app.getVersion(), publicada: v })
+    req.abort()
+  })
+  req.on('response', falhar); req.on('error', falhar); req.on('abort', falhar)
+  req.end()
+})
+let atualizando = false
+const baixado = () => path.join(app.getPath('temp'), 'Vigesima-atualizacao.exe')
+async function atualizar(id) {
+  if (atualizando) throw new Error('A atualização já está em andamento.')
+  atualizando = true
+  const pagina = this.sender
+  try {
+    const { publicada } = await versoes()
+    const r = await net.fetch(`${VERSOES}/download/v${publicada}/Vigesima-Windows.exe`, { credentials: 'omit', signal: AbortSignal.timeout(30 * 60_000) })
+    const total = Number(r.headers.get('content-length'))
+    if (!r.ok || !total) throw new Error('arquivo')
+    const destino = baixado()
+    const saida = await fs.open(destino, 'w')
+    let lido = 0, avisado = -1
+    try {
+      for await (const b of r.body) {
+        await saida.write(b)
+        lido += b.length
+        const parte = Math.floor((lido / total) * 100)
+        if (parte > avisado && !pagina.isDestroyed()) pagina.send('parte', id, { texto: String((avisado = parte)) })
+      }
+    } finally { await saida.close() }
+    if (lido !== total) throw new Error('incompleto')
+    // O instalador fecha o jogo, troca os arquivos sem perguntar e abre a versão nova.
+    const instalador = spawn(destino, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' })
+    await new Promise((ok, erro) => { instalador.once('spawn', ok); instalador.once('error', erro) })
+    instalador.unref()
+    setTimeout(() => app.quit(), 500)
+  } catch {
+    atualizando = false
+    throw new Error('Não consegui baixar a atualização. Confira sua internet e tente de novo.')
+  }
+}
+
+for (const [canal, f] of Object.entries({ ler, gravar, escutar, entrar, cancelar, pedir, buscar, versoes, atualizar })) {
   ipcMain.handle(canal, async (evento, ...args) => {
     if (!evento.senderFrame?.url.startsWith(`${ORIGEM}/`)) return { erro: 'Origem não permitida.' }
     try { return { valor: await f.apply(evento, args) } } catch (e) { return { erro: e.message } }
@@ -123,6 +174,7 @@ else {
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
+    void fs.rm(baixado(), { force: true }).catch(() => {})
     protocol.handle('app', (req) => {
       const u = new URL(req.url)
       const alvo = path.normalize(path.join(PAGINA, decodeURIComponent(u.pathname)))

@@ -9,6 +9,7 @@ import { campanhas as loja, livros as lojaLivros } from '../motor/armazem'
 import { exportar, importar, importarAventura } from '../motor/arquivo'
 import { capituloAtual, novoId, sortearD20 } from '../motor/regras'
 import { Dado, type Tom } from '../ui/Dado'
+import { AvisoVersao } from '../app/Atualizar'
 import { Retrato } from '../ui/Retrato'
 import { Confirmar, lerArquivo, mensagemDe } from '../ui/pecas'
 
@@ -56,6 +57,7 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
       <h1 className="marca">Vigésima</h1>
       <p className="lema">O jogo é o mestre. Você decide. O dado responde.</p>
 
+      <AvisoVersao />
       <div className="acoes coluna">
         <button className="botao principal grande" onClick={() => ir('nova')}>Nova campanha</button>
         <div className="acoes">

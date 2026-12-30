@@ -31,7 +31,7 @@ Nenhum livro de terceiros faz parte deste repositório. Não envie os seus para 
 | **Windows** | [Baixar o instalador](https://github.com/TomazVC/jogo-rpg/releases/latest/download/Vigesima-Windows.exe) | Plano do ChatGPT ou chave de API |
 | **Android 8 ou mais novo** | [Baixar o APK](https://github.com/TomazVC/jogo-rpg/releases/latest/download/Vigesima-Android.apk) | Plano do ChatGPT ou chave de API |
 
-No Windows, o aviso de aplicativo desconhecido aparece porque o instalador não tem certificado pago: clique em **Mais informações** e **Executar assim mesmo**. No celular, abra o APK e permita a instalação por essa fonte. As atualizações são manuais: baixe a versão nova e instale por cima, sem perder as campanhas.
+No Windows, o aviso de aplicativo desconhecido aparece porque o instalador não tem certificado pago: clique em **Mais informações** e **Executar assim mesmo**. No celular, abra o APK e permita a instalação por essa fonte. Para atualizar, use o botão **Atualizar** que aparece no início ou em **Configurações**. No Windows, o jogo se atualiza e abre de novo sozinho. No Android, o sistema pede para confirmar. As campanhas continuam no lugar. Quem tem a versão 1.2 ou anterior precisa instalar a 1.3 à mão uma vez.
 
 ## Conectar a IA
 

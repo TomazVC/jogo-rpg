@@ -28,6 +28,8 @@ function falsa(x: { sub?: string; escopo?: string; nonce?: string; volta?: (q: U
       return q.toString()
     },
     cancelar: async () => {},
+    versoes: async () => ({ atual: '1.0.0', publicada: '1.0.0' }),
+    atualizar: async () => {},
     buscar: async (o, ouvir) => { api.push(o); for (const parte of x.api ?? [{ status: 200, tipo: 'application/json' }, { texto: MODELOS }, { fim: true }]) ouvir(parte) },
     pedir: async (url, corpo) => {
       if (url.endsWith('jwks.json')) return { status: 200, texto: jwks }

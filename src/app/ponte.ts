@@ -17,6 +17,10 @@ export interface Ponte {
   pedir(url: string, corpo?: string): Promise<{ status: number; texto: string }>
   /** Chamada à API da OpenAI feita pelo aplicativo. A resposta chega em partes, na ordem. */
   buscar(pedido: PedidoAPI, ouvir: (parte: Parte) => void): Promise<void>
+  /** A versão instalada e a publicada. */
+  versoes(): Promise<{ atual: string; publicada: string }>
+  /** Baixa a versão publicada, avisando a porcentagem, e entrega ao instalador do sistema. */
+  atualizar(ouvir: (parte: number) => void): Promise<void>
   /** Só no Android, onde o download comum não funciona. */
   salvarArquivo?(nome: string, texto: string): Promise<boolean>
 }
@@ -29,6 +33,8 @@ type Nativo = {
   cancelar(): Promise<void>
   pedir(o: { url: string; corpo?: string }): Promise<{ status: number; texto: string }>
   buscar(o: PedidoAPI & { id: string }): Promise<void>
+  versoes(): Promise<{ atual: string; publicada: string }>
+  atualizar(o: { id: string }): Promise<void>
   addListener(evento: 'parte', f: (p: Parte & { id: string }) => void): Promise<unknown>
   salvarArquivo(o: { nome: string; texto: string }): Promise<{ salvo: boolean }>
 }
@@ -59,6 +65,12 @@ export async function abrirPonte(): Promise<Ponte | null> {
       const id = crypto.randomUUID()
       ouvintes.set(id, ouvir)
       try { await n.buscar({ ...pedido, id }) } catch (e) { ouvintes.delete(id); throw e }
+    },
+    versoes: () => n.versoes(),
+    atualizar: async (ouvir) => {
+      const id = crypto.randomUUID()
+      ouvintes.set(id, (p) => ouvir(Number(p.texto)))
+      try { await n.atualizar({ id }) } finally { ouvintes.delete(id) }
     },
     salvarArquivo: async (nome, texto) => (await n.salvarArquivo({ nome, texto })).salvo,
   })

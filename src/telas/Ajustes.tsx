@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Trash2, Upload } from 'lucide-react'
 import type { Campanha } from '../tipos'
+import { Atualizar } from '../app/Atualizar'
 import { BaixarApp } from '../app/baixar'
 import { lugar, ponte } from '../app/ponte'
 import { USO_DO_PLANO, contaAnterior, entrarChatGPT, sairChatGPT } from '../ia/chatgpt'
@@ -171,6 +172,8 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
         <div className="acoes"><button className="botao" onClick={importar}><Upload size={17} /> Importar livro de regras</button></div>
         <p className="aviso" role="status">{avisoLivro}</p>
       </section>
+
+      {ponte && <Atualizar />}
 
       {!ponte && <section className="bloco">
         <h2>Aplicativo</h2>
