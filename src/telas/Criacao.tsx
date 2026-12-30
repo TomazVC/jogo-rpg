@@ -15,7 +15,7 @@ import { SINO, criarCampanha } from '../motor/partida'
 import { NOME_ATRIBUTO, comSinal, contarPalavras, modificador, novoId } from '../motor/regras'
 import { tracosDeTexto } from '../motor/tracos'
 import { AjudaIA } from '../ui/AjudaIA'
-import { type Rosto, caraDe } from '../ui/elenco'
+import { type Rosto, bichoDe, caraDe } from '../ui/elenco'
 import { Logo } from '../ui/Logo'
 import { Busto } from '../ui/Retrato'
 import { RetratoIA } from '../ui/RetratoIA'
@@ -130,7 +130,7 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
   const sobre = (c: { nome: string; descricao: string }) => `\nQuem viaja junto agora é ${r.grupo === 'animal' ? 'um animal' : 'uma pessoa aventureira'}. Nome: ${c.nome || 'ainda sem'}. Descrição: ${c.descricao || 'ainda sem'}.`
 
   const heroi: Rosto = { nome: r.personagemNome, imagem: r.retrato, cara: r.tracos ? caraDe(r.tracos) : undefined, animal: false, feicao: r.tracos?.feicao }
-  const rostoDe = (c: Rascunho['companheiros'][number]): Rosto => { const t = tracosDeTexto(c.descricao), animal = r.grupo === 'animal'; return { nome: c.nome, imagem: c.retrato, cara: caraDe(t, animal), animal, feicao: t.feicao } }
+  const rostoDe = (c: Rascunho['companheiros'][number]): Rosto => { const t = tracosDeTexto(c.descricao), animal = r.grupo === 'animal'; return { nome: c.nome, imagem: c.retrato, cara: animal ? bichoDe(c.descricao) : caraDe(t), animal, feicao: t.feicao } }
 
   const criada = r.classe && !CLASSES.some((c) => c.id === r.classe!.id) ? r.classe : null
   const TITULOS = ['Como se chama sua campanha?', 'Qual aventura você vai viver?', 'Quem é você?', 'Quem viaja com você?', 'Qual é a sua classe?', r.personagemNome || 'Seu personagem']
