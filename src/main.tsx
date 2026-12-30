@@ -9,5 +9,9 @@ import '@fontsource/alegreya-sans/500.css'
 import '@fontsource/alegreya-sans/700.css'
 import './estilo.css'
 import { App } from './App'
+import { abrirPonte } from './app/ponte'
+import { iniciarConexao } from './ia/conexao'
 
+await abrirPonte()
+await iniciarConexao()
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

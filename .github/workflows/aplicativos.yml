@@ -1,0 +1,78 @@
+# Compila e testa os aplicativos. Com uma etiqueta v1.2.3, cria a versão em Releases.
+# O APK sai sem assinatura: a chave não fica no GitHub. Ver "Publicar os aplicativos" no README.
+name: Aplicativos
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run app:windows
+      - name: Instalar e abrir
+        shell: pwsh
+        run: |
+          Start-Process saida/Vigesima-Windows.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Vigesima.exe | Select-Object -First 1
+          if (-not $exe) { Write-Output '::error::O instalador não instalou'; exit 1 }
+          Start-Process $exe.FullName -ArgumentList '--remote-debugging-port=9333'
+          foreach ($i in 1..40) {
+            Start-Sleep 1
+            try { $p = Invoke-RestMethod http://127.0.0.1:9333/json | Where-Object url -like 'app://vigesima/*' } catch { $p = $null }
+            if ($p.title -eq 'Vigésima') { Write-Output '::notice::Windows: instala e abre'; exit 0 }
+          }
+          Write-Output '::error::O aplicativo instalado não abriu'; exit 1
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: saida/Vigesima-Windows.exe, if-no-files-found: error }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1' }
+      - run: npm run app:android
+      - name: Compilar
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          cd android && chmod +x gradlew && ./gradlew --no-daemon assembleRelease assembleDebug 2>&1 | tee ../gradle.log || { grep -E "error:|What went wrong|FAILED|^> " ../gradle.log | head -8 | sed 's/^/::error::/'; exit 1; }
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../Vigesima-Android-sem-assinatura.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../depuracao.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: android, path: Vigesima-Android-sem-assinatura.apk, if-no-files-found: error }
+      - name: Testar no emulador
+        run: |
+          bash scripts/emulador.sh
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          CHAVE="$(find ~ -name debug.keystore 2>/dev/null | head -1)"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign --ks "$CHAVE" --ks-pass pass:android --out teste.apk Vigesima-Android-sem-assinatura.apk
+          node scripts/testar-android.mjs teste.apk depuracao.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: telas, path: telas, if-no-files-found: ignore }
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { path: arquivos, merge-multiple: true, pattern: '{windows,android}' }
+      - run: gh release create "$GITHUB_REF_NAME" arquivos/Vigesima-Windows.exe arquivos/Vigesima-Android-sem-assinatura.apk --prerelease --title "Vigésima ${GITHUB_REF_NAME#v}" --notes "Falta o APK assinado."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

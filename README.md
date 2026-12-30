@@ -18,13 +18,28 @@ A cada cena, o jogo oferece 3 decisões com o atributo, o bônus e a chance de s
 
 Nenhum livro de terceiros faz parte deste repositório. Não envie os seus para cá.
 
+## Onde jogar
+
+| | Como abrir | IA |
+|---|---|---|
+| **Site** | [vigesima-nu.vercel.app](https://vigesima-nu.vercel.app) | Chave de API do Claude ou da OpenAI |
+| **Windows** | [Baixar o instalador](https://github.com/TomazVC/jogo-rpg/releases/latest/download/Vigesima-Windows.exe) | Plano do ChatGPT ou chave de API |
+| **Android 8 ou mais novo** | [Baixar o APK](https://github.com/TomazVC/jogo-rpg/releases/latest/download/Vigesima-Android.apk) | Plano do ChatGPT ou chave de API |
+
+No Windows, o aviso de aplicativo desconhecido aparece porque o instalador não tem certificado pago: clique em **Mais informações** e **Executar assim mesmo**. No celular, abra o APK e permita a instalação por essa fonte. As atualizações são manuais: baixe a versão nova e instale por cima, sem perder as campanhas.
+
 ## Conectar a IA
 
-Em **Configurações**, cole uma chave de API do [Claude](https://platform.claude.com/settings/keys) ou da [OpenAI](https://platform.openai.com/api-keys). O uso é cobrado na sua conta. A chave fica no seu navegador e vai direto para o serviço escolhido, sem servidor no meio. Assinaturas do Claude e do ChatGPT não funcionam aqui. A pintura de retratos por IA precisa da OpenAI; sem ela, o jogo desenha o retrato a partir da descrição, ou você envia uma imagem.
+Tudo fica em **Configurações** e é opcional: sem IA, a aventura incluída funciona com cenas escritas.
+
+- **Entrar com o ChatGPT** (aplicativos): usa o limite do seu plano Plus ou Pro, sem chave. Segue o [guia da OpenAI para aplicativos abertos que rodam no aparelho](https://developers.openai.com/siwc/token-sharing-open-source). Em sites hospedados, a OpenAI só libera isso com aprovação prévia, por isso o botão não existe no site.
+- **Chave de API** do [Claude](https://platform.claude.com/settings/keys) ou da [OpenAI](https://platform.openai.com/api-keys): cobrada por uso. A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) usar a assinatura do Claude em outros aplicativos.
+
+A conexão vai direto do seu aparelho para o serviço escolhido, sem servidor no meio. No site, a chave fica no navegador. Nos aplicativos, chave e login ficam cifrados pelo sistema (DPAPI no Windows, Keystore no Android). A pintura de retratos por IA precisa da chave da OpenAI; sem ela, o jogo desenha o retrato a partir da descrição, ou você envia uma imagem.
 
 ## Seus dados
 
-Campanhas, retratos e livros ficam no navegador (IndexedDB). Limpar os dados do site apaga tudo, então exporte em JSON o que quiser guardar. O arquivo exportado não leva a chave nem o texto dos livros.
+Campanhas, retratos e livros ficam no navegador ou no aplicativo (IndexedDB). Site, computador e celular não se falam: leve uma campanha de um para outro com exportar e importar. Limpar os dados do site ou desinstalar o aplicativo do celular apaga tudo, então exporte em JSON o que quiser guardar. O arquivo exportado não leva a chave nem o texto dos livros.
 
 ## Rodar
 
@@ -35,11 +50,20 @@ npm install
 npm run dev
 npm test
 npm run build
+
+npm run app:windows   # instalador em saida/
+npm run app:android   # prepara android/; compile com o Gradle ou o Android Studio
 ```
 
 ## Publicar na Vercel
 
 Importe este repositório em [vercel.com/new](https://vercel.com/new) e clique em Deploy. O `vercel.json` já define a compilação e os cabeçalhos de segurança. Não há variáveis de ambiente.
+
+## Publicar os aplicativos
+
+1. Mude `version` no `package.json` e envie uma etiqueta com o mesmo número, como `v1.2.0`. O GitHub compila, testa e cria uma pré-versão com o instalador e o APK sem assinatura.
+2. Assine o APK no seu computador com `scripts/Assinar.java`, a biblioteca [apksig](https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/9.5.3/apksig-9.5.3.jar) e a sua chave. Ela nunca entra no repositório. O celular só aceita atualizações assinadas com a mesma chave.
+3. Envie o arquivo como `Vigesima-Android.apk` no ramo `apk-assinado`, criado a partir da etiqueta. O GitHub testa e libera a versão para todos.
 
 ## Por dentro
 
@@ -49,7 +73,11 @@ Importe este repositório em [vercel.com/new](https://vercel.com/new) e clique e
 | `src/ia` | Conexão com Claude e OpenAI e instruções do mestre |
 | `src/dados` | Classes e a aventura original |
 | `src/telas`, `src/ui` | Telas, dado 3D e retratos |
+| `src/app` | Ponte entre o jogo e os aplicativos |
+| `electron`, `android` | Aplicativos de Windows e Android |
 
 ## Créditos
+
+Código e aventura original sob a [licença MIT](LICENSE).
 
 Este jogo usa termos do System Reference Document 5.2 ("SRD 5.2"), da Wizards of the Coast LLC, disponível em https://www.dndbeyond.com/srd sob a licença [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Projeto de fã, sem vínculo com a Wizards of the Coast. Fontes: Grenze Gotisch, Alegreya e Alegreya Sans (SIL OFL).

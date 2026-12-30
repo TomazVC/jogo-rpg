@@ -1,6 +1,6 @@
-import type { Conexao } from './conexao'
-
-export class ErroIA extends Error {}
+import { ponte } from '../app/ponte'
+import { acessoChatGPT, erroDoPlano } from './chatgpt'
+import { type Conexao, ErroIA } from './conexao'
 
 export interface Pedido {
   sistema: string
@@ -54,19 +54,25 @@ async function comClaude(c: Conexao, p: Pedido): Promise<string> {
   }
 }
 
-async function comOpenAI(c: Conexao, p: Pedido): Promise<string> {
+/** O guia do plano do ChatGPT não garante estes dois recursos. O que a conta recusar sai dos próximos pedidos. */
+const semSuporte = new Set<'formato' | 'esforco'>()
+
+async function comOpenAI(c: Conexao, p: Pedido, recusado?: string): Promise<string> {
   const { default: OpenAI } = await import('openai')
-  const cliente = new OpenAI({ apiKey: c.chave, dangerouslyAllowBrowser: true })
+  const plano = !!c.conta
+  const acesso = plano ? await acessoChatGPT(ponte!, recusado) : c.chave
+  const cliente = new OpenAI({ apiKey: acesso, dangerouslyAllowBrowser: true, ...(plano && { maxRetries: 0 }) })
+  const semFormato = plano && semSuporte.has('formato')
   try {
     const fluxo = await cliente.responses.create({
       model: c.modelo,
-      instructions: p.sistema,
-      input: p.usuario,
-      reasoning: { effort: p.esforco ?? 'low' },
-      max_output_tokens: 16000,
+      instructions: semFormato ? `${p.sistema}\n\nResponda somente com um objeto JSON válido, sem cercas de código, que siga este esquema:\n${JSON.stringify(p.esquema)}` : p.sistema,
+      input: [{ role: 'user', content: p.usuario }],
+      ...(!(plano && semSuporte.has('esforco')) && { reasoning: { effort: p.esforco ?? 'low' } }),
+      ...(!plano && { max_output_tokens: 16000 }),
       store: false,
       stream: true,
-      text: { format: { type: 'json_schema', name: p.nome, strict: true, schema: p.esquema } },
+      ...(!semFormato && { text: { format: { type: 'json_schema', name: p.nome, strict: true, schema: p.esquema } } }),
     })
     let parcial = ''
     let completa = false
@@ -74,19 +80,34 @@ async function comOpenAI(c: Conexao, p: Pedido): Promise<string> {
       if (e.type === 'response.output_text.delta') p.aoReceber?.((parcial += e.delta))
       else if (e.type === 'response.refusal.delta') throw new ErroIA(RECUSA)
       else if (e.type === 'response.completed') completa = true
-      else if (e.type === 'response.failed' || e.type === 'response.incomplete') throw new ErroIA(CORTADA)
+      else if (e.type === 'response.failed') throw (plano && erroDoPlano(undefined, e.response.error?.code)) || new ErroIA(CORTADA)
+      else if (e.type === 'response.incomplete') throw new ErroIA(CORTADA)
     }
     if (!completa) throw new ErroIA(CORTADA)
     return parcial
   } catch (e) {
-    if (e instanceof OpenAI.APIError) throw traduzir(e.status, c)
-    throw e
+    if (!(e instanceof OpenAI.APIError)) throw e
+    if (plano) {
+      if (e.status === 401 && !recusado) return comOpenAI(c, p, acesso)
+      if (e.code === 'subscription_sharing_unsupported_capability') {
+        const falta = e.param?.startsWith('reasoning') ? 'esforco' : 'formato'
+        if (!semSuporte.has(falta)) { semSuporte.add(falta); return comOpenAI(c, p, recusado) }
+      }
+      const doPlano = erroDoPlano(e.status, e.code)
+      if (doPlano) throw doPlano
+    }
+    throw traduzir(e.status, c)
   }
 }
 
 export async function gerar<T>(c: Conexao, p: Pedido): Promise<T> {
   const texto = await (c.provedor === 'claude' ? comClaude : comOpenAI)(c, p)
-  try { return JSON.parse(texto) as T } catch { throw new ErroIA(CORTADA) }
+  try {
+    const r = JSON.parse(texto.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''))
+    // Sem o formato garantido pelo serviço, uma resposta pela metade não pode entrar na campanha.
+    if ((p.esquema.required as string[] | undefined)?.some((k) => !(k in r))) throw 0
+    return r as T
+  } catch { throw new ErroIA(CORTADA) }
 }
 
 /** Confere a chave sem gastar créditos: só lista os modelos da conta. */

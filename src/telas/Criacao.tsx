@@ -5,6 +5,7 @@ import { ATRIBUTOS } from '../tipos'
 import type { Conexao } from '../ia/conexao'
 import { criarClasse, lerAparencia } from '../ia/mestre'
 import { pintarRetrato } from '../ia/cliente'
+import { lugar } from '../app/ponte'
 import { ir } from '../App'
 import { CLASSES, criarClasseSemIA } from '../dados/classes'
 import { CAPITULOS_SINO } from '../dados/sino'
@@ -149,7 +150,7 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
               <strong>{l.titulo}</strong><span className="uma-linha">{l.capitulos.map((c) => c.titulo).join(', ')}</span><span className="fraco">{l.capitulos.length} capítulos. Do seu arquivo{conexao ? '' : '. Precisa de IA conectada'}.</span>
             </button>
           ))}
-          <button className="cartao tracejado" onClick={importarAventura}><strong><Upload size={18} /> Importar minha aventura</strong><span>Tem o livro em .md, como Icewind Dale? Traga o arquivo. Ele fica só neste navegador.</span></button>
+          <button className="cartao tracejado" onClick={importarAventura}><strong><Upload size={18} /> Importar minha aventura</strong><span>Tem o livro em .md, como Icewind Dale? Traga o arquivo. Ele fica só neste {lugar()}.</span></button>
         </div>
         {livro && !conexao && <p className="aviso">Esta aventura precisa do mestre com IA. <a href="#/configuracoes">Conectar minha conta</a></p>}
       </>}
@@ -196,7 +197,7 @@ export function Criacao({ livros, conexao, recarregar }: { livros: Livro[]; cone
         <div className={ocupado === 'retrato' ? 'moldura pintando' : 'moldura'}><Retrato tracos={r.tracos} imagem={r.retrato} nome={r.personagemNome} /></div>
         <p className="centro fraco">{r.classe?.nome}</p>
         <div className="acoes">
-          {conexao?.provedor === 'openai' && <button className="botao" disabled={!!ocupado} onClick={pintar}><Paintbrush size={17} /> {ocupado === 'retrato' ? 'Pintando…' : 'Pintar com IA'}</button>}
+          {conexao?.provedor === 'openai' && !conexao.conta && <button className="botao" disabled={!!ocupado} onClick={pintar}><Paintbrush size={17} /> {ocupado === 'retrato' ? 'Pintando…' : 'Pintar com IA'}</button>}
           <button className="botao" onClick={enviarRetrato}><ImageUp size={17} /> Usar minha imagem</button>
           {r.retrato && <button className="botao" onClick={() => mudar({ retrato: undefined })}>Voltar ao desenho</button>}
         </div>

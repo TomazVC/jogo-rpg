@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Download, Settings, Trash2, Upload } from 'lucide-react'
 import type { Campanha } from '../tipos'
 import type { Conexao } from '../ia/conexao'
-import { MODELOS } from '../ia/conexao'
+import { modelosDe } from '../ia/conexao'
+import { lugar, ponte } from '../app/ponte'
 import { ir } from '../App'
 import { campanhas as loja } from '../motor/armazem'
 import { exportar, importar } from '../motor/arquivo'
@@ -12,10 +13,12 @@ import { Retrato } from '../ui/Retrato'
 import { Confirmar, lerArquivo, mensagemDe } from '../ui/pecas'
 
 export function baixar(c: Campanha) {
+  const nome = `${c.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'campanha'}.json`
+  if (ponte?.salvarArquivo) { void ponte.salvarArquivo(nome, exportar(c)); return }
   const url = URL.createObjectURL(new Blob([exportar(c)], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `${c.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'campanha'}.json`
+  a.download = nome
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -56,7 +59,7 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
           <button className="botao" onClick={() => ir('configuracoes')}><Settings size={17} /> Configurações</button>
         </div>
       </div>
-      <p className="ajuda centro" role="status">{aviso || (conexao ? `Mestre: ${MODELOS[conexao.provedor].find((m) => m.id === conexao.modelo)?.nome}` : 'Sem IA conectada, você joga a aventura incluída com o mestre de bolso.')}</p>
+      <p className="ajuda centro" role="status">{aviso || (conexao ? `Mestre: ${modelosDe(conexao).find((m) => m.id === conexao.modelo)?.nome}${conexao.conta ? ', no plano do ChatGPT' : ''}` : 'Sem IA conectada, você joga a aventura incluída com o mestre de bolso.')}</p>
 
       {campanhas.length > 0 && (
         <section className="lista" aria-labelledby="camp">
@@ -77,7 +80,7 @@ export function Inicio({ campanhas, conexao, recarregar }: { campanhas: Campanha
           </ul>
         </section>
       )}
-      {apagar && <Confirmar titulo="Apagar campanha" texto={`"${apagar.nome}" e todos os capítulos jogados serão apagados deste navegador. Não dá para desfazer. Se quiser guardar, exporte antes.`} sim="Apagar campanha" aoNao={() => setApagar(null)}
+      {apagar && <Confirmar titulo="Apagar campanha" texto={`"${apagar.nome}" e todos os capítulos jogados serão apagados deste ${lugar()}. Não dá para desfazer. Se quiser guardar, exporte antes.`} sim="Apagar campanha" aoNao={() => setApagar(null)}
         aoSim={async () => { await loja.apagar(apagar.id); setApagar(null); await recarregar() }} />}
     </main>
   )

@@ -1,7 +1,7 @@
 {
   "name": "vigesima",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -10,25 +10,75 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "app": "tsc --noEmit && vite build --mode app",
+    "app:windows": "npm run app && electron-builder --win --publish never",
+    "app:android": "npm run app && cap sync android",
+    "icones": "node scripts/icones.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@fontsource-variable/alegreya": "^6.0.1",
     "@fontsource/alegreya-sans": "^6.0.1",
     "@fontsource/grenze-gotisch": "^6.0.1",
+    "jose": "^6.3.1",
     "lucide-react": "^1.96.0",
     "openai": "^7.82.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "fake-indexeddb": "^6.2.9",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "license": "MIT",
+  "author": "TomazVC",
+  "description": "RPG de fantasia em forma de conversa, com mestre por IA",
+  "main": "electron/main.cjs",
+  "repository": "github:TomazVC/jogo-rpg",
+  "build": {
+    "appId": "io.github.tomazvc.vigesima",
+    "productName": "Vigesima",
+    "copyright": "Licença MIT",
+    "directories": {
+      "output": "saida"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "!node_modules"
+    ],
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Vigesima-Windows.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Vigésima",
+      "language": "1046"
+    }
   }
 }

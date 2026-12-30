@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, Trash2, Upload } from 'lucide-react'
 import type { Campanha } from '../tipos'
-import { type Conexao, MODELOS, type Provedor } from '../ia/conexao'
+import { BaixarApp } from '../app/baixar'
+import { lugar, ponte } from '../app/ponte'
+import { USO_DO_PLANO, contaAnterior, entrarChatGPT, sairChatGPT } from '../ia/chatgpt'
+import { type Conexao, MODELOS, type Provedor, modelosDe } from '../ia/conexao'
 import { testarChave } from '../ia/cliente'
 import { livros as loja } from '../motor/armazem'
 import { type Livro, lerLivro } from '../motor/livro'
 import { novoId } from '../motor/regras'
-import { Confirmar, lerArquivo, mensagemDe } from '../ui/pecas'
+import { Confirmar, Janela, lerArquivo, mensagemDe } from '../ui/pecas'
 
 export async function importarLivro(tipo: Livro['tipo'], livros: Livro[]): Promise<Livro | null> {
   const f = await lerArquivo('.md,.markdown,.txt,text/markdown,text/plain')
@@ -31,13 +34,37 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
   const [aviso, setAviso] = useState('')
   const [avisoLivro, setAvisoLivro] = useState('')
   const [tirar, setTirar] = useState<Livro | null>(null)
+  const [entrando, setEntrando] = useState(false)
+  const [anterior, setAnterior] = useState<string | null>(null)
+  const [boasVindas, setBoasVindas] = useState(false)
   const ligada = conexao?.provedor === prov ? conexao : null
 
+  useEffect(() => { if (ponte) void contaAnterior(ponte).then(setAnterior) }, [conexao])
+  useEffect(() => () => { void ponte?.cancelar() }, [])
+
+  const entrar = async (outra = false) => {
+    setEntrando(true)
+    setAviso('')
+    try {
+      const conta = await entrarChatGPT(ponte!, outra)
+      mudarConexao({ provedor: 'openai', chave: '', modelo: conta.modelos[0].id, lembrar: true, conta })
+      setBoasVindas(true)
+    } catch (e) { setAviso(mensagemDe(e)) }
+    finally { setEntrando(false) }
+  }
+  const desconectar = async () => {
+    setOcupado(true)
+    const confirmado = !conexao?.conta || await sairChatGPT(ponte!)
+    mudarConexao(null)
+    setOcupado(false)
+    setAviso(!conexao?.conta ? `Conta desconectada. A chave foi apagada deste ${lugar()}.`
+      : confirmado ? 'Você saiu da conta do ChatGPT.' : 'Você saiu neste aparelho, mas a OpenAI não confirmou. Para garantir, desconecte o jogo nas configurações do ChatGPT.')
+  }
   const conectar = async () => {
     const nova: Conexao = { provedor: prov, chave: chave.trim(), modelo: MODELOS[prov][0].id, lembrar }
     setOcupado(true)
     setAviso('')
-    try { await testarChave(nova); mudarConexao(nova); setChave(''); setAviso('Conta conectada. O mestre está pronto.') }
+    try { await testarChave(nova); if (conexao?.conta) await sairChatGPT(ponte!); mudarConexao(nova); setChave(''); setAviso('Conta conectada. O mestre está pronto.') }
     catch (e) { setAviso(mensagemDe(e)) }
     finally { setOcupado(false) }
   }
@@ -52,37 +79,58 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
 
       <section className="bloco">
         <h2>Sua IA</h2>
-        <p className="ajuda centro">O mestre usa a sua conta, e o uso é cobrado nela. A chave vai deste navegador direto para o serviço escolhido e não passa por nenhum servidor do jogo.</p>
+        <p className="ajuda centro">O mestre usa a sua conta. Tudo vai deste {lugar()} direto para o serviço escolhido, sem passar por nenhum servidor do jogo.</p>
         <div className="abas" role="group" aria-label="Serviço de IA">
-          {(['claude', 'openai'] as const).map((p) => <button key={p} aria-pressed={prov === p} onClick={() => { setProv(p); setAviso('') }}>{NOMES[p]}</button>)}
+          {(['claude', 'openai'] as const).map((p) => <button key={p} disabled={entrando} aria-pressed={prov === p} onClick={() => { setProv(p); setAviso('') }}>{NOMES[p]}</button>)}
         </div>
         {ligada ? (
           <>
+            {ligada.conta && <div className="conta-plano"><strong>Usando o plano do ChatGPT</strong><span className="fraco">{ligada.conta.email}</span><a href={USO_DO_PLANO} target="_blank" rel="noreferrer">Gerenciar uso</a></div>}
             <fieldset className="modelos"><legend>Modelo do mestre</legend>
-              {MODELOS[prov].map((m) => (
-                <label key={m.id}><input type="radio" name="modelo" checked={ligada.modelo === m.id} onChange={() => mudarConexao({ ...ligada, modelo: m.id })} /><span><strong>{m.nome}</strong><span className="fraco">{m.nota}</span></span></label>
+              {modelosDe(ligada).map((m) => (
+                <label key={m.id}><input type="radio" name="modelo" checked={ligada.modelo === m.id} onChange={() => mudarConexao({ ...ligada, modelo: m.id })} /><span><strong>{m.nome}</strong>{m.nota && <span className="fraco">{m.nota}</span>}</span></label>
               ))}
             </fieldset>
-            <div className="acoes"><button className="botao perigo" onClick={() => { mudarConexao(null); setAviso('Conta desconectada. A chave foi apagada deste navegador.') }}>Desconectar {NOMES[prov]}</button></div>
+            <div className="acoes"><button className="botao perigo" disabled={ocupado} onClick={desconectar}>{ligada.conta ? 'Sair do ChatGPT' : `Desconectar ${NOMES[prov]}`}</button></div>
           </>
         ) : (
+          <>
+          {prov === 'openai' && (ponte ? (
+            <div className="entrar-conta">
+              <p className="ajuda centro">Entre com sua conta Plus ou Pro e jogue com o limite do seu plano, sem chave.</p>
+              {entrando ? <>
+                <p className="centro" role="status">Conclua o login no navegador que abriu.</p>
+                <div className="acoes"><button className="botao" onClick={() => ponte!.cancelar()}>Cancelar</button></div>
+              </> : <div className="acoes">
+                <button className="botao principal" disabled={ocupado} onClick={() => entrar()}>Continuar com o ChatGPT</button>
+                {anterior && <button className="botao" disabled={ocupado} onClick={() => entrar(true)}>Usar outra conta</button>}
+              </div>}
+              {anterior && !entrando && <p className="ajuda centro">Última conta: {anterior}</p>}
+            </div>
+          ) : (
+            <div className="entrar-conta">
+              <p className="ajuda centro">Quer usar o plano do ChatGPT no lugar da chave? A OpenAI só libera esse login no aplicativo, que roda no seu aparelho.</p>
+              <BaixarApp />
+            </div>
+          ))}
           <form onSubmit={(e) => { e.preventDefault(); void conectar() }}>
             <div className="campo">
               <label htmlFor="chave">Chave de API {prov === 'claude' ? 'do Claude' : 'da OpenAI'}</label>
-              <p className="ajuda">A assinatura do {prov === 'claude' ? 'Claude' : 'ChatGPT'} não vale aqui: é preciso uma chave de API com créditos. <a href={ONDE[prov]} target="_blank" rel="noreferrer">Criar uma chave</a></p>
+              <p className="ajuda">{prov === 'claude' ? 'A Anthropic não permite usar a assinatura do Claude em outros aplicativos. É preciso uma chave de API, cobrada por uso.' : 'Com a chave, a cobrança é por uso, separada do ChatGPT.'} <a href={ONDE[prov]} target="_blank" rel="noreferrer">Criar uma chave</a></p>
               <input id="chave" type="password" autoComplete="off" spellCheck={false} value={chave} onChange={(e) => setChave(e.target.value)} />
             </div>
-            <label className="marcar"><input type="checkbox" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} /> Lembrar neste navegador. Desmarque em computador compartilhado.</label>
-            <div className="acoes"><button className="botao principal" disabled={!chave.trim() || ocupado}>{ocupado ? 'Conferindo a chave…' : 'Conectar'}</button></div>
+            {ponte ? <p className="ajuda centro">A chave fica cifrada neste {lugar()}.</p> : <label className="marcar"><input type="checkbox" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} /> Lembrar neste navegador. Desmarque em computador compartilhado.</label>}
+            <div className="acoes"><button className={prov === 'openai' && ponte ? 'botao' : 'botao principal'} disabled={!chave.trim() || ocupado || entrando}>{ocupado ? 'Conferindo a chave…' : 'Conectar'}</button></div>
           </form>
+          </>
         )}
-        {prov === 'openai' && <p className="ajuda centro">Com a OpenAI você também pode pintar o retrato do personagem.</p>}
+        {prov === 'openai' && <p className="ajuda centro">{ligada?.conta ? 'O plano do ChatGPT não pinta retratos em aplicativos. Para isso, use uma chave de API.' : 'Com a chave de API da OpenAI você também pode pintar o retrato do personagem.'}</p>}
         <p className="aviso" role="status">{aviso}</p>
       </section>
 
       <section className="bloco">
         <h2>Seus livros</h2>
-        <p className="ajuda centro">Importe seus arquivos .md. Eles ficam neste navegador, e só os trechos úteis para a cena vão para a IA que você conectou. Aventuras são importadas ao criar a campanha. Aqui você adiciona livros de regras para o mestre consultar.</p>
+        <p className="ajuda centro">Importe seus arquivos .md. Eles ficam neste {lugar()}, e só os trechos úteis para a cena vão para a IA que você conectou. Aventuras são importadas ao criar a campanha. Aqui você adiciona livros de regras para o mestre consultar.</p>
         {livros.length > 0 && <ul className="livros">{livros.map((l) => (
           <li key={l.id}><span><strong>{l.titulo}</strong><span className="fraco">{l.tipo === 'aventura' ? `Aventura com ${l.capitulos.length} capítulos` : 'Regras'}</span></span><button className="icone" aria-label={`Remover ${l.titulo}`} onClick={() => setTirar(l)}><Trash2 size={18} /></button></li>
         ))}</ul>}
@@ -90,11 +138,21 @@ export function Ajustes({ conexao, mudarConexao, livros, campanhas, recarregar }
         <p className="aviso" role="status">{avisoLivro}</p>
       </section>
 
+      {!ponte && <section className="bloco">
+        <h2>Aplicativo</h2>
+        <p className="ajuda centro">O mesmo jogo, instalado no computador ou no celular. As campanhas ficam no aparelho. Para levar uma campanha daqui, exporte no site e importe no aplicativo.</p>
+        <BaixarApp />
+      </section>}
+
       <footer className="rodape">
         <p>Compatível com a quinta edição. Este jogo usa termos do System Reference Document 5.2, da Wizards of the Coast LLC, disponível em <a href="https://www.dndbeyond.com/srd" target="_blank" rel="noreferrer">dndbeyond.com/srd</a> sob a licença <a href="https://creativecommons.org/licenses/by/4.0/legalcode" target="_blank" rel="noreferrer">CC BY 4.0</a>. Projeto de fã, sem vínculo com a Wizards of the Coast.</p>
       </footer>
 
-      {tirar && <Confirmar titulo="Remover livro" texto={campanhas.some((c) => c.aventuraId === tirar.id) ? 'Há campanhas que usam este livro. Elas ficam pausadas até você importar o mesmo arquivo de novo.' : 'O livro sai deste navegador. Seu arquivo original não é alterado.'} sim="Remover livro" aoNao={() => setTirar(null)} aoSim={async () => { await loja.apagar(tirar.id); setTirar(null); await recarregar() }} />}
+      {boasVindas && <Janela titulo="Você está usando seu plano do ChatGPT" estreita aoFechar={() => setBoasVindas(false)}>
+        <p className="centro">As respostas do mestre contam no limite do seu plano. Você acompanha e controla esse uso nas configurações do ChatGPT.</p>
+        <div className="acoes"><button className="botao principal" onClick={() => setBoasVindas(false)}>Entendi</button></div>
+      </Janela>}
+      {tirar && <Confirmar titulo="Remover livro" texto={campanhas.some((c) => c.aventuraId === tirar.id) ? 'Há campanhas que usam este livro. Elas ficam pausadas até você importar o mesmo arquivo de novo.' : `O livro sai deste ${lugar()}. Seu arquivo original não é alterado.`} sim="Remover livro" aoNao={() => setTirar(null)} aoSim={async () => { await loja.apagar(tirar.id); setTirar(null); await recarregar() }} />}
     </main>
   )
 }

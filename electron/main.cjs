@@ -1,0 +1,119 @@
+const { app, BrowserWindow, Menu, ipcMain, net, protocol, safeStorage, shell } = require('electron')
+const fs = require('node:fs/promises')
+const http = require('node:http')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+
+const PAGINA = path.join(__dirname, '..', 'dist')
+const ORIGEM = 'app://vigesima'
+const LOGIN = 'https://auth.openai.com'
+let janela = null
+
+// Uma origem própria e estável: é nela que as campanhas ficam guardadas.
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+
+/* Cofre: cada valor é cifrado com a conta do Windows. */
+const arquivo = () => path.join(app.getPath('userData'), 'cofre.json')
+const lerCofre = async () => { try { return JSON.parse(await fs.readFile(arquivo(), 'utf8')) } catch { return {} } }
+let fila = Promise.resolve()
+const ler = async (nome) => {
+  await fila
+  const v = (await lerCofre())[nome]
+  try { return v ? safeStorage.decryptString(Buffer.from(v, 'base64')) : null } catch { return null }
+}
+const gravar = (nome, valor) => {
+  const tarefa = fila.then(async () => {
+    const tudo = await lerCofre()
+    if (valor === null) delete tudo[nome]
+    else tudo[nome] = safeStorage.encryptString(String(valor)).toString('base64')
+    await fs.writeFile(`${arquivo()}.novo`, JSON.stringify(tudo), { mode: 0o600 })
+    await fs.rename(`${arquivo()}.novo`, arquivo())
+  })
+  fila = tarefa.catch(() => {})
+  return tarefa
+}
+
+/* Login: escuta só em 127.0.0.1 e só enquanto o login está aberto. */
+let escuta = null
+const cancelar = () => { escuta?.fim(new Error('Login cancelado.')) }
+const RESPOSTA = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Vigésima</title><body style="margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;background:#0f1c26;color:#f3e9d8;font:20px sans-serif"><h1>Pronto</h1><p>Pode fechar esta aba e voltar ao jogo.</p></body></html>'
+async function escutar() {
+  cancelar()
+  let resolver, rejeitar
+  const volta = new Promise((ok, erro) => { resolver = ok; rejeitar = erro })
+  volta.catch(() => {})
+  const servidor = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1')
+    if (req.method !== 'GET' || u.pathname !== '/auth/callback') { res.writeHead(404).end(); return }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }).end(RESPOSTA, () => atual.fim(null, u.search.slice(1)))
+  })
+  const prazo = setTimeout(() => atual.fim(new Error('O login demorou demais. Tente de novo.')), 10 * 60_000)
+  const atual = {
+    volta,
+    fim(erro, consulta) {
+      clearTimeout(prazo)
+      servidor.close()
+      if (escuta === atual) escuta = null
+      if (erro) rejeitar(erro)
+      else { resolver(consulta); if (janela?.isMinimized()) janela.restore(); janela?.focus() }
+    },
+  }
+  const abrir = (porta) => new Promise((ok, erro) => {
+    servidor.once('error', erro)
+    servidor.listen(porta, '127.0.0.1', () => { servidor.off('error', erro); ok(servidor.address().port) })
+  })
+  const porta = await abrir(1455).catch(() => abrir(0))
+  escuta = atual
+  return porta
+}
+async function entrar(url) {
+  if (!escuta || !url.startsWith(`${LOGIN}/`)) throw new Error('Login inválido.')
+  const { volta } = escuta
+  await shell.openExternal(url)
+  return volta
+}
+async function pedir(url, corpo) {
+  if (!url.startsWith(`${LOGIN}/`)) throw new Error('Endereço não permitido.')
+  try {
+    const r = await net.fetch(url, {
+      ...(corpo && { method: 'POST', body: corpo, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }),
+      credentials: 'omit', signal: AbortSignal.timeout(30_000),
+    })
+    return { status: r.status, texto: await r.text() }
+  } catch { throw new Error('Sem conexão com a OpenAI. Confira sua internet e tente de novo.') }
+}
+
+for (const [canal, f] of Object.entries({ ler, gravar, escutar, entrar, cancelar, pedir })) {
+  ipcMain.handle(canal, async (evento, ...args) => {
+    if (!evento.senderFrame?.url.startsWith(`${ORIGEM}/`)) return { erro: 'Origem não permitida.' }
+    try { return { valor: await f(...args) } } catch (e) { return { erro: e.message } }
+  })
+}
+
+const abrirFora = (url) => { if (url.startsWith('https://')) void shell.openExternal(url) }
+function abrirJanela() {
+  janela = new BrowserWindow({
+    width: 1100, height: 820, minWidth: 360, minHeight: 560, backgroundColor: '#0f1c26', title: 'Vigésima',
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+  })
+  janela.webContents.setWindowOpenHandler(({ url }) => { abrirFora(url); return { action: 'deny' } })
+  janela.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(`${ORIGEM}/`)) { e.preventDefault(); abrirFora(url) } })
+  janela.on('closed', () => { cancelar(); janela = null })
+  void janela.loadURL(`${ORIGEM}/index.html`)
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => { if (janela?.isMinimized()) janela.restore(); janela?.focus() })
+  app.on('window-all-closed', () => app.quit())
+  void app.whenReady().then(() => {
+    Menu.setApplicationMenu(null)
+    protocol.handle('app', (req) => {
+      const u = new URL(req.url)
+      const alvo = path.normalize(path.join(PAGINA, decodeURIComponent(u.pathname)))
+      if (u.host !== 'vigesima' || !alvo.startsWith(PAGINA + path.sep)) return new Response(null, { status: 404 })
+      return net.fetch(pathToFileURL(alvo).toString())
+    })
+    abrirJanela()
+  })
+}

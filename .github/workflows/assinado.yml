@@ -1,0 +1,36 @@
+# Recebe o APK assinado pelo ramo apk-assinado, testa e completa a versão em Releases.
+name: APK assinado
+on:
+  push:
+    branches: [apk-assinado]
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Testar no emulador
+        run: |
+          bash scripts/emulador.sh
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          node scripts/testar-android.mjs Vigesima-Android.apk
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSAO="$(node -p "require('./package.json').version")"
+          cat > notas.md <<FIM
+          **Windows:** baixe \`Vigesima-Windows.exe\` e abra. Se o Windows avisar que não conhece o aplicativo, clique em **Mais informações** e **Executar assim mesmo**.
+
+          **Android (Samsung e outros, 8.0 ou mais novo):** baixe \`Vigesima-Android.apk\` no celular, abra e permita a instalação.
+
+          Nos dois dá para entrar com o ChatGPT e jogar com o seu plano. O Claude usa chave de API.
+          FIM
+          gh release upload "v$VERSAO" Vigesima-Android.apk --clobber
+          gh release delete-asset "v$VERSAO" Vigesima-Android-sem-assinatura.apk --yes || true
+          gh release edit "v$VERSAO" --prerelease=false --latest --notes-file notas.md

@@ -7,3 +7,7 @@ dist
 /*.md
 !/README.md
 /livros
+saida
+*.p12
+*.jks
+*.keystore

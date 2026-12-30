@@ -1,7 +1,14 @@
-export type Provedor = 'claude' | 'openai'
-export interface Conexao { provedor: Provedor; chave: string; modelo: string; lembrar: boolean }
+import { ponte } from '../app/ponte'
 
-export const MODELOS: Record<Provedor, { id: string; nome: string; nota: string }[]> = {
+export class ErroIA extends Error {}
+
+export type Provedor = 'claude' | 'openai'
+export interface Modelo { id: string; nome: string; nota: string }
+/** Conta do ChatGPT ligada pelo aplicativo. Os tokens não ficam aqui: ver chatgpt.ts. */
+export interface Conta { email: string; modelos: Modelo[] }
+export interface Conexao { provedor: Provedor; chave: string; modelo: string; lembrar: boolean; conta?: Conta }
+
+export const MODELOS: Record<Provedor, Modelo[]> = {
   claude: [
     { id: 'claude-opus-5-6', nome: 'Claude Opus 5.6', nota: 'Melhor narração' },
     { id: 'claude-sonnet-5-6', nome: 'Claude Sonnet 5.6', nota: 'Equilíbrio entre qualidade e custo' },
@@ -12,21 +19,30 @@ export const MODELOS: Record<Provedor, { id: string; nome: string; nota: string 
     { id: 'gpt-6-luna', nome: 'GPT-6 Luna', nota: 'Mais rápido e barato' },
   ],
 }
+export const modelosDe = (c: Conexao) => c.conta?.modelos ?? MODELOS[c.provedor]
 
 const NOME = 'vigesima.conexao'
+let guardada: string | null = null
 
-/** A chave fica só neste navegador. Sem "lembrar", some ao fechar a aba. */
+/** Nos aplicativos, a conexão vem do cofre do sistema. Chame antes de desenhar a tela. */
+export async function iniciarConexao() {
+  if (ponte) guardada = await ponte.ler('conexao').catch(() => null)
+}
+
+/** No site, a chave fica só neste navegador. Sem "lembrar", some ao fechar a aba. */
 export function lerConexao(): Conexao | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(NOME) ?? localStorage.getItem(NOME) ?? 'null')
-    if (!v?.chave || !(v.provedor in MODELOS)) return null
-    const modelos = MODELOS[v.provedor as Provedor]
+    const v = JSON.parse((ponte ? guardada : sessionStorage.getItem(NOME) ?? localStorage.getItem(NOME)) ?? 'null') as Conexao | null
+    if (!v || !(v.provedor in MODELOS) || !(v.chave || (ponte && v.conta?.modelos?.length))) return null
+    const modelos = modelosDe(v)
     return { ...v, modelo: modelos.some((m) => m.id === v.modelo) ? v.modelo : modelos[0].id }
   } catch { return null }
 }
 
 export function salvarConexao(c: Conexao | null) {
+  const texto = c && JSON.stringify(c)
+  if (ponte) { guardada = texto; void ponte.gravar('conexao', texto); return }
   sessionStorage.removeItem(NOME)
   localStorage.removeItem(NOME)
-  if (c) (c.lembrar ? localStorage : sessionStorage).setItem(NOME, JSON.stringify(c))
+  if (c && texto) (c.lembrar ? localStorage : sessionStorage).setItem(NOME, texto)
 }

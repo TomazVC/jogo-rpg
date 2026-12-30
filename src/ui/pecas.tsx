@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { ponte } from '../app/ponte'
 import { contarPalavras } from '../motor/regras'
 
 export const LIMITE = 250
@@ -53,7 +54,8 @@ export async function lerArquivo(tipos: string): Promise<File | null> {
   return new Promise((ok) => {
     const i = document.createElement('input')
     i.type = 'file'
-    i.accept = tipos
+    // O seletor do Android não conhece .md e deixaria o arquivo apagado na lista.
+    if (ponte?.tipo !== 'android' || tipos.startsWith('image')) i.accept = tipos
     i.onchange = () => ok(i.files?.[0] ?? null)
     i.oncancel = () => ok(null)
     i.click()
