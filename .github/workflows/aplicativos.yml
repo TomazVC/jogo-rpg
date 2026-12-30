@@ -18,19 +18,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run app:windows
-      - name: Instalar e abrir
-        shell: pwsh
-        run: |
-          Start-Process saida/Vigesima-Windows.exe -ArgumentList '/S' -Wait
-          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Vigesima.exe | Select-Object -First 1
-          if (-not $exe) { Write-Output '::error::O instalador não instalou'; exit 1 }
-          Start-Process $exe.FullName -ArgumentList '--remote-debugging-port=9333'
-          foreach ($i in 1..40) {
-            Start-Sleep 1
-            try { $p = Invoke-RestMethod http://127.0.0.1:9333/json | Where-Object url -like 'app://vigesima/*' } catch { $p = $null }
-            if ($p.title -eq 'Vigésima') { Write-Output '::notice::Windows: instala e abre'; exit 0 }
-          }
-          Write-Output '::error::O aplicativo instalado não abriu'; exit 1
+      - run: node scripts/testar-windows.mjs saida/Vigesima-Windows.exe
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: saida/Vigesima-Windows.exe, if-no-files-found: error }
 
